@@ -16,6 +16,7 @@ export const place = {
   closeUp: {x: 1600, z: 1600},
   reliefRows: 667,
   rivers: new URL('./rivers.gz', import.meta.url),
+  beds: new URL('./stream-beds.gz', import.meta.url),
   trees: new URL('./trees.gz', import.meta.url),
   treeViews: new URL('../../canopy/canopy.png', import.meta.url),
   site: '/flyby/babeau-site.glb', // private, see ../../site.js

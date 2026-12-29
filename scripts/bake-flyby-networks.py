@@ -6,6 +6,7 @@ nearest centreline segment for every texel of the bay, which the terrain
 shader measures exactly, and networks.json, the surface kinds, the
 elevated spans and the walls and quays that become geometry.
 Inland, rivers.gz is a second field of the same layout for streams and ponds,
+stream-beds.gz the level of their water (flyby_streams.py),
 and networks.json also carries their kinds and the high-voltage lines.
 """
 from pathlib import Path
@@ -19,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 import flyby_place as place
+import flyby_streams
 
 ASSETS = place.ASSETS
 # Same Lambert-93 origin and 8 km bay as bake-flyby.py. Z increases south.
@@ -256,6 +258,20 @@ class Ground:
         tile = self.tiles.get((int(east // 1000), int(-(-north // 1000))))
         return np.nan if tile is None else tile[min(999, int(-north % 1000)), int(east % 1000)]
 
+    def anywhere(self, x, z):
+        """The same, or the ground of the whole bay beyond those tiles."""
+        fine = self.at(x, z)
+        if not np.isnan(fine):
+            return fine
+        if not hasattr(self, 'bay'):
+            with Image.open('bay.tif') as tile:
+                self.bay = np.asarray(tile, dtype=np.float32)
+        size = len(self.bay)
+        u, v = ((c / BAY + 0.5) * size - 0.5 for c in (x, z - SOUTH))
+        i, j = (int(np.clip(c, 0, size - 2)) for c in (u, v))
+        u, v = (float(np.clip(c - k, 0, 1)) for c, k in ((u, i), (v, j)))
+        return (self.bay[j:j + 2, i:i + 2] * np.outer([1 - v, v], [1 - u, u])).sum()
+
 
 class Streets:
     """Moves roads into the middle of the gap the houses leave them."""
@@ -376,7 +392,7 @@ def rivers():
 
     widths = []
     for s in sections:
-        travelled = -to_mouth(s)
+        travelled, s['half'] = -to_mouth(s), STREAM_HALF
         for a, b in zip(s['line'][:-1], s['line'][1:]):
             half = STREAM_HALF
             if s['wide']:
@@ -384,6 +400,7 @@ def rivers():
                 bank = max((bed.exterior.distance(middle) for bed in beds if bed.contains(middle)), default=0)
                 half = round(float(np.clip(bank, *RIVER_HALF)) * 2) / 2
                 widths.append(2 * half)
+                s['half'] = max(s['half'], half)
             field.stroke(a, b, half, int(s['wet']), 0, travelled)
             travelled += float(np.hypot(*(b - a)))
     for ring, wet in ponds:
@@ -391,6 +408,7 @@ def rivers():
             field.shore(ring, int(wet))
     print(len(sections), 'stream sections,', len(ponds), 'ponds, river width', np.percentile(widths, [10, 50, 90]),
           f'm, water on {100 * (field.edge < 0).mean():.2f}% of the bay')
+    (ASSETS / 'stream-beds.gz').write_bytes(gzip.compress(flyby_streams.pack(sections, ground.anywhere), 9, mtime=0))
     (ASSETS / 'rivers.gz').write_bytes(gzip.compress(field.bytes(), 9, mtime=0))
     return [[0, 0, 0]] + [list(k) for k in field.kinds[1:]]
 

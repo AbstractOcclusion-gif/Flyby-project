@@ -18,6 +18,7 @@ import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
 import {bakeValleys, localMist, newClimate, updateClimate} from '../../bench/demo-flyby/valley-climate.js';
 import {decodeMaterials, STREAM_LAYER} from '../../bench/demo-flyby/ground-materials.js';
 import {BED} from '../../bench/demo-flyby/stream-bed.js';
+import {carveStreams, createStreamBeds, runDown} from '../../bench/demo-flyby/stream-beds.js';
 import {createSite} from '../../bench/demo-flyby/site.js';
 import {engrave} from '../../bench/demo-flyby/segment-field.js';
 import {createHeadlights} from '../../bench/demo-flyby/headlights.js';
@@ -137,6 +138,33 @@ test('a small stream has its stony bed, and one walk starts beside it', () => {
     {x, z} = place.walks.stream;
   assert.ok(createSampler(read('rivers.gz'), kinds)(x, z, out) && out.level > 0 && out.half < BED.widest);
   assert.ok(out.distance > out.half && out.distance < out.half + 5);
+});
+
+test('streams lie level across and run down, in falls and pools', () => {
+  const bytes = read('stream-beds.gz'),
+    carved = {...world},
+    pieces = new Int16Array(bytes);
+  carveStreams(carved, createStreamBeds(bytes));
+  let climbing = 0,
+    leaning = 0,
+    falls = 0,
+    count = 0;
+  for (let k = 0; k < pieces.length; k += 7 * 23) {
+    const [ax, az, bx, bz] = pieces.subarray(k, k + 4).map((n) => n),
+      [x, z, dx, dz] = [(ax + bx) / 8, (az + bz) / 8, (bx - ax) / 4, (bz - az) / 4],
+      length = Math.hypot(dx, dz);
+    if (length < 0.5 || carved.roadGap(x, z) < 2) continue;
+    const [u, v] = [dx / length, dz / length],
+      y = carved.heightAt(x, z);
+    count++;
+    climbing += carved.heightAt(x + u, z + v) > y + 0.1;
+    leaning += Math.abs(carved.heightAt(x - v * 0.8, z + u * 0.8) - carved.heightAt(x + v * 0.8, z - u * 0.8)) > 0.3;
+    falls += pieces[k + 4] - pieces[k + 5] > 0.16 * length * 32;
+  }
+  assert.ok(count > 2000 && falls > 100, [count, falls].join());
+  assert.ok(climbing < 0.05 * count && leaning < 0.15 * count, [climbing, leaning, count].join());
+  const slope = (x) => 20 - x + (x === 2 ? 4 : 0);
+  assert.deepEqual(runDown([[0, 0], [1, 0], [2, 0], [3, 0]], slope), [20, 19, 19, 17]);
 });
 
 test('high-voltage cables hang clear of the ground between their pylons', () => {

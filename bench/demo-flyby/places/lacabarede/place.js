@@ -16,6 +16,7 @@ export const place = {
   closeUp: {x: 0, z: -800},
   reliefRows: 1334,
   rivers: new URL('./rivers.gz', import.meta.url),
+  beds: new URL('./stream-beds.gz', import.meta.url),
   trees: new URL('./trees.gz', import.meta.url),
   treeViews: new URL('../../canopy/canopy.png', import.meta.url),
   routes: {

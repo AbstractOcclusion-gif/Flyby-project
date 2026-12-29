@@ -8,6 +8,8 @@ import {GROUND_LAYER} from './ground-detail.js';
 import {place} from './place.js';
 import {createPowerLines} from './power-lines.js';
 import {loadRivers} from './rivers.js';
+import {loadPacked} from './coast.js';
+import {carveStreams, createStreamBeds, runDown} from './stream-beds.js';
 import {createSiteView, levelled} from './site-view.js';
 import {createSampler, FIELD, loadField, nearestGLSL} from './segment-field.js';
 
@@ -52,9 +54,10 @@ vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
 export const createRoadSampler = (bytes) => createSampler(bytes, pack.kinds);
 
 export async function loadNetworks(site) {
-  const [field, rivers] = await Promise.all([
+  const [field, rivers, beds] = await Promise.all([
     loadField(new URL('./assets/networks.gz', import.meta.url)),
     place.rivers && loadRivers(place.rivers, pack.water, site),
+    place.beds && loadPacked(place.beds),
   ]);
   const sample = createRoadSampler(field.bytes);
   const paint = {value: 1};
@@ -81,6 +84,10 @@ export async function loadNetworks(site) {
     // near(x, z): height of the ground as it is drawn close to the camera.
     attach(scene, world, shared, lighting, buildings, near) {
       gradeRoads(world, sample);
+      if (beds) {
+        const drawn = site?.streams.map((s) => ({...s, levels: runDown(s.points, world.heightAt)}));
+        carveStreams(world, createStreamBeds(beds, drawn));
+      }
       rivers?.attach(world);
       site?.shape(world, levelled(site));
       const bridges = place.coast
