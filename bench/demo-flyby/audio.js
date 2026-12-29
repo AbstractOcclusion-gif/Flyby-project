@@ -210,11 +210,13 @@ export function makeAudio({
         nose,
         scenery.ground(source.pos.x, source.pos.z),
       );
-      if (vehicle === 'suv') {
+      // On foot there is the ground-level air of the car and no engine at all.
+      const onFoot = vehicle === 'foot';
+      if (vehicle === 'suv' || onFoot) {
         mix.buffet = 0;
         mix.slipstream *= 0.25;
       }
-      const id = wrecked ? null : vehicle === 'suv' && source.train ? 'roadEngine' : vehicle;
+      const id = wrecked || onFoot ? null : vehicle === 'suv' && source.train ? 'roadEngine' : vehicle;
       if (driveId !== id) {
         drive?.stop(0.12);
         driveId = id;

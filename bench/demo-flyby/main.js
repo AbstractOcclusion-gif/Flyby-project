@@ -415,7 +415,9 @@ async function start() {
     rays.reset();
     run(true);
   }
-  $('driveStart').onclick = async () => {
+  // The way onto the ground, shared by the drive and the walk. load() resolves
+  // to {start(shared), hello(mode)}, or to nothing when the page was left meanwhile.
+  async function enterGround(button, wait, failed, load) {
     if (loadingDrive || drive) return;
     for (const id of ['footprints', 'roadCheck', 'wallCheck']) {
       const input = $(id);
@@ -433,20 +435,14 @@ async function start() {
     drag = null;
     loadingDrive = true;
     audio.sync();
-    $('driveStart').disabled = true;
-    say('Preparing the coast road…');
+    button.disabled = true;
+    say(wait);
     try {
-      const {prepareCar, startDrive} = await import('./drive.js');
-      const car = await prepareCar();
-      if (roadOverrides.includes($('footprints'))) await new Promise((resolve) => requestAnimationFrame(resolve));
-      if (signal.aborted) {
-        car.suv.dispose();
-        return;
-      }
+      const mode = await load();
+      if (!mode) return;
       if (inspecting) inspect(false);
       if (running) run(false);
-      drive = startDrive({
-        ...car,
+      drive = mode.start({
         scene,
         scenery,
         networks,
@@ -462,18 +458,43 @@ async function start() {
       document.body.classList.add('driving');
       evidenceKey();
       audio.sync();
-      say(drive.car.pages?'Collioure → Port-Vendres → Banyuls · Hold Go':'Coast road · Hold Go and follow the bend left');
+      say(mode.hello(drive));
     } catch (error) {
       restoreRoadOptions();
       console.error(error);
-      say('Drive unavailable · ' + error.message);
+      say(failed + ' · ' + error.message);
       run(resume);
     } finally {
       loadingDrive = false;
       audio.sync();
-      $('driveStart').disabled = false;
+      button.disabled = false;
     }
-  };
+  }
+  $('driveStart').onclick = () =>
+    enterGround($('driveStart'), 'Preparing the coast road…', 'Drive unavailable', async () => {
+      const {prepareCar, startDrive} = await import('./drive.js');
+      const car = await prepareCar();
+      if (roadOverrides.includes($('footprints'))) await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (signal.aborted) {
+        car.suv.dispose();
+        return null;
+      }
+      return {
+        start: (shared) => startDrive({...car, ...shared}),
+        hello: (mode) =>
+          mode.car.pages ? 'Collioure → Port-Vendres → Banyuls · Hold Go' : 'Coast road · Hold Go and follow the bend left',
+      };
+    });
+  $('walkStart').onclick = () =>
+    enterGround($('walkStart'), 'Preparing the ground…', 'Walk unavailable', async () => {
+      const {prepareWalk, startWalk} = await import('./walk.js');
+      const walk = await prepareWalk();
+      if (signal.aborted) return null;
+      return {
+        start: (shared) => startWalk({...walk, ...shared}),
+        hello: () => 'On foot · Stick to walk, push it far to run',
+      };
+    });
   function inspect(view) {
     if (drive) leaveRoad();
     if (view) run(false);
@@ -1343,7 +1364,7 @@ async function start() {
       .lerp(warmFill, dusk)
       .lerp(nightFill, 1 - sunlight);
     if (loadingDrive) audio.frame(false, true);
-    else if (drive) audio.frame(false, false, 'suv', 1, active);
+    else if (drive) audio.frame(false, false, drive.sound ?? 'suv', 1, active);
     else audio.frame(cam === nose || cam === cockpit, crash.active || watching, aircraft.craft?.id, rotor.speed);
     if (hud && !$('opts').hidden) audio.refresh();
     const inside = air.mass;

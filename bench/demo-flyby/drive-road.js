@@ -180,7 +180,7 @@ export function roadMesh(host, {height, buildings, walls, layer, bed}) {
   });
   return {...fixed, sides};
 }
-function staticBody(host, fill) {
+export function staticBody(host, fill) {
   const {J, bodies, layers} = host;
   const triangles = new J.TriangleList();
   const v = [0, 1, 2].map(() => new J.Vec3(0, 0, 0));

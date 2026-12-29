@@ -1625,3 +1625,12 @@ body.driving:not(.livingCar):has(#tour:checked):has(#livingRoad:checked) #brand:
 }
 .livingCar #roadHUD #roadData {pointer-events:none}
 @media(min-width:700px){.livingCar #roadHUD #roadData {bottom:136px}}
+
+/* F01 · On foot keeps the drive's page state, its Recover and Fly bar, and shows its own stick and Jump. */
+body.driving #walkStart,body:not(.walking) #walkStops,body.walking #evidenceKey,
+body.walking #roadHUD > :not(#roadBar),body.walking :is(#gearMode,#driveCluster),
+body.walking :is(#livingSelect,#driveSetup,#gtChoice,#tripChoice,#roadChoice,#tourStops,#roadStops,#debugLabel,#routeNote) {display:none!important}
+body.walking.driving:not(.hidden) #walkControls {display:block!important}
+body.walking #brand:before {content:'F01'!important}
+#roadMenu #walkStart {background:var(--gold);color:#082338}
+#walkStops {grid-template-columns:repeat(4,1fr)}

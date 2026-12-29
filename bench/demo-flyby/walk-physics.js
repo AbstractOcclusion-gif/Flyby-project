@@ -1,0 +1,81 @@
+import {createJoltHost, createFixedStep} from '../../src/core/index.js';
+import {createCharacterController} from '../../src/character/index.js';
+import {TRAVERSAL_GRAVITY, TRAVERSAL_PLAYER} from '../kit/traversal-movement.js';
+import {createWalkGround} from './walk-ground.js';
+
+// m. A walker is set down this far above the ground and lands on it. One
+// found this far under it has left the loaded ground and is put back.
+const PLACE = {above: 0.3, under: 2};
+
+// The walker's own Jolt world: the ground tiles around them and the kit's
+// character controller, stepped at the kit's fixed rate.
+// height(x, z): ground height in m. start: {x, z, heading}.
+export function createWalkPhysics(J, height, start) {
+  const host = createJoltHost(J, {gravity: TRAVERSAL_GRAVITY});
+  let ground, controller;
+  function dispose() {
+    controller?.dispose();
+    ground?.dispose();
+    host.dispose();
+  }
+  try {
+    ground = createWalkGround(host, height);
+    controller = createCharacterController({
+      J,
+      jolt: host.jolt,
+      layer: host.layers.moving,
+      ...TRAVERSAL_PLAYER,
+    });
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  const stepper = createFixedStep(),
+    previous = {x: 0, y: 0, z: 0, heading: 0};
+  let home = start,
+    intent;
+  function remember() {
+    const {x, y, z} = controller.position;
+    previous.x = x;
+    previous.y = y;
+    previous.z = z;
+    previous.heading = controller.heading;
+  }
+  // Puts the walker at a start, or back at the last one.
+  function place(at = home) {
+    home = at;
+    ground.update(at.x, at.z, true);
+    controller.teleport(at.x, height(at.x, at.z) + PLACE.above, at.z, at.heading);
+    stepper.reset();
+    remember();
+  }
+  function advance(t) {
+    remember();
+    controller.update(t, intent);
+  }
+  place();
+  return {
+    host,
+    ground,
+    controller,
+    // Where the walker stood one physics step ago: a frame is drawn between
+    // that and controller.position, `alpha` of the way.
+    previous,
+    get alpha() {
+      return stepper.alpha;
+    },
+    place,
+    // asked: {moveX, moveZ, run, jump}, the controller's own input.
+    // Returns false when the walker had to be put back at the last start.
+    step(dt, asked) {
+      intent = asked;
+      ground.update(controller.position.x, controller.position.z);
+      stepper.advance(dt, advance);
+      const {x, y, z} = controller.position;
+      if (Number.isFinite(y) && y > height(x, z) - PLACE.under) return true;
+      place();
+      return false;
+    },
+    dispose,
+  };
+}

@@ -14,14 +14,18 @@ import {showRoad} from './road-finish.js';
 import {starts, approachHeight, junctionBounds} from './drive-road.js';
 let runtime;
 const $ = (id) => document.getElementById(id);
-export async function prepareCar() {
-  const living = $('livingCar').checked;
+// One Jolt module for every mode that stands on the ground.
+export function loadJolt() {
   runtime ??= initJolt().catch((e) => {
     runtime = null;
     throw e;
   });
+  return runtime;
+}
+export async function prepareCar() {
+  const living = $('livingCar').checked;
   return {
-    J: await runtime,
+    J: await loadJolt(),
     living,
     suv: $('opel').checked && !$('gtChoice').hidden ? await loadOpel(living) : await loadSuv(),
   };
