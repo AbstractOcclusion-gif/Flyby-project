@@ -35,6 +35,7 @@ const LOOK = {
   fine: [0.04, 0.25], // m per pixel over which foam lace becomes an even tone
   photo: 0.6, // share of the photographed light and shade
   dry: [0.35, 0.8], // leaves on the stones of a seasonal stream, and its cover
+  distant: [0.12, 0.6, 0.3], // m per pixel over which bare stones give way, and what stays of a dry bed
   rough: [0.004, 0.02], // mean square slope below the ripples drawn
   shelter: [0.03, 0.14, 0.35], // photographed brightness from closed to open sky, and the sky left under trees
 };
@@ -102,7 +103,9 @@ vec3 stonyStream(vec3 ground,vec2 p,vec3 kind,float edge,vec2 heading,float t,fl
  edge+=(bankNoise(p*${float(LOOK.meander[0])})-.5)*${float(LOOK.meander[1])}+(bankNoise(p*${float(LOOK.ragged[0])})-.5)*${float(LOOK.ragged[1])};
  vec4 stone=bedAt(p);
  float soft=max(footprint,${float(PAINT.softness)});
- float cover=clamp(.5+(${float(LOOK.bank)}*(.2+stone.w)-edge)/soft,0.,1.)*min(1.,2.*(kind.x+${float(LOOK.bank)})/soft)*fade;
+ // From the air a stream is its water: grey banks would make a road of it.
+ float close=1.-smoothstep(${range(LOOK.distant.slice(0, 2))},footprint),bank=${float(LOOK.bank)}*close;
+ float cover=clamp(.5+(bank*(.2+stone.w)-edge)/soft,0.,1.)*min(1.,2.*(kind.x+bank)/soft)*fade;
  if(cover<.003)return ground;
  float bright=dot(ground,${LUMA});
  float shade=mix(1.,clamp(bright/${float(PAINT.photoGrey)},${range(PAINT.shade)}),${float(LOOK.photo)});
@@ -111,7 +114,8 @@ vec3 stonyStream(vec3 ground,vec2 p,vec3 kind,float edge,vec2 heading,float t,fl
  vec2 bump=stone.xy*2.-1.;
  if(kind.y<.5){
   vec3 dry=textureGrad(groundMaps,vec3(p/${float(BED.tile)},${STREAM_LAYER.bed}.),groundDx/${float(BED.tile)},groundDy/${float(BED.tile)}).rgb;
-  cover*=${float(LOOK.dry[1])};
+  cover*=${float(LOOK.dry[1])}*mix(${float(LOOK.distant[2])},1.,close);
+  dry=mix(vec3(${range(leaves)}),dry,close);
   groundBump=mix(groundBump,bump,cover);
   return mix(ground,mix(dry,vec3(${range(leaves)}),${float(LOOK.dry[0])}*(1.-stone.w))*shade,cover);
  }
