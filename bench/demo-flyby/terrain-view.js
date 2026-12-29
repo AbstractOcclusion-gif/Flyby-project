@@ -13,6 +13,7 @@ import {createLandmarks} from './landmarks.js';
 import * as T from 'three';
 import {createTerrainClipmap} from '../../src/terrain/clipmap.js';
 import {createForest} from './forest.js';
+import {createLivingGrass} from './living-grass.js';
 import {createSurf} from './surf.js';
 import {loadCoast} from './coast.js';
 import {shelfField} from './waterline.js';
@@ -294,6 +295,23 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     detail?.district && createOverhead(scene, shared, illumination, ground, buildings, utilityOptions);
   const cover = detail?.cover;
   const forest = createForest(world, shared, illumination, water, oak, cover, buildings);
+  const roadAt = (x, z, out) => world.driveNet?.sample(x, z, out) || networks.sample(x, z, out);
+  const meadow =
+    cover?.meadow &&
+    networks?.sample &&
+    createLivingGrass({
+      scene,
+      world,
+      buildings,
+      roadAt,
+      field: cover,
+      shared,
+      water,
+      lighting: illumination,
+      cell: ROAD_RINGS.cellSize,
+      budget: colours?.architecture?.budget,
+      photo: {value: bay},
+    });
   const plants =
     cover &&
     networks?.sample &&
@@ -301,7 +319,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       scene,
       world,
       buildings,
-      (x, z, out) => world.driveNet?.sample(x, z, out) || networks.sample(x, z, out),
+      roadAt,
       cover,
       shared,
       water,
@@ -373,6 +391,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       markings?.update(camera);
       forest.update(camera);
       plants?.update(camera, forest.roots);
+      meadow?.update(camera);
       surf.update(heights, foam);
     },
     dispose() {
@@ -385,6 +404,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       markings?.dispose();
       forest.dispose();
       plants?.dispose();
+      meadow?.dispose();
       cover?.dispose();
       extra?.dispose();
       seabed.dispose();

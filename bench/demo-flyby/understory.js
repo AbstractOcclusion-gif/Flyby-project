@@ -233,6 +233,7 @@ export function createUnderstory(
       const state = [
         matched,
         field.grass,
+        field.livingGrass,
         field.scrub,
         field.hedgesOn,
         field.vines,
@@ -255,8 +256,9 @@ export function createUnderstory(
         reach = woody.span.value + REFRESH;
       const radius = Math.ceil(reach / TILE);
       for (const [k, t] of cache) if (Math.abs(t.x - ox) > radius || Math.abs(t.z - oz) > radius) cache.delete(k);
-      const shrubs = field.scrub || field.hedgesOn || field.vines;
-      if ((field.grass || shrubs) && Math.abs(p.y - world.heightAt(p.x, p.z)) < reach * 2) {
+      const shrubs = field.scrub || field.hedgesOn || field.vines,
+        clumps = field.grass && !field.livingGrass;
+      if ((clumps || shrubs) && Math.abs(p.y - world.heightAt(p.x, p.z)) < reach * 2) {
         const tiles = [];
         for (let x = ox - radius; x <= ox + radius; x++)
           for (let z = oz - radius; z <= oz + radius; z++) {
@@ -296,7 +298,7 @@ export function createUnderstory(
         }
         for (const t of tiles) {
           if (shrubs) collect((t.woody ??= populate(t, false)), woody);
-          if (field.grass && t.distance < grass.span.value + 2 * TILE) collect((t.grass ??= populate(t, true)), grass);
+          if (clumps && t.distance < grass.span.value + 2 * TILE) collect((t.grass ??= populate(t, true)), grass);
         }
       }
       grass.upload();

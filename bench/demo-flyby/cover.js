@@ -75,7 +75,7 @@ export function decodeCover(bytes, crownBytes, loneBytes) {
 
 export async function loadCover() {
   const loader = new TextureLoader();
-  const [data, oak, bush, pine, peaks, lone, sprigs] = await Promise.all([
+  const [data, oak, bush, pine, peaks, lone, sprigs, meadow] = await Promise.all([
     loadPacked(new URL('./assets/cover.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/oak-views.png', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bush-views.png', import.meta.url).href),
@@ -83,10 +83,13 @@ export async function loadCover() {
     loadPacked(new URL('./assets/crowns.gz', import.meta.url)),
     loadPacked(new URL('./assets/lone-plants.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/sprigs.webp', import.meta.url).href),
+    loader.loadAsync(new URL('./assets/meadow.webp', import.meta.url).href),
   ]);
-  sprigs.colorSpace = SRGBColorSpace;
+  sprigs.colorSpace = meadow.colorSpace = SRGBColorSpace;
   return {
     sprigs,
+    meadow,
+    livingGrass: true,
     terracePhotos: true,
     plantVariety: true,
     fineGrass: true,
@@ -109,6 +112,7 @@ export async function loadCover() {
       bush.dispose();
       pine.dispose();
       sprigs.dispose();
+      meadow.dispose();
     },
   };
 }
@@ -171,7 +175,7 @@ function vineyard(x0, z0, bearing, zone, add, fit) {
 
 // Continuous in world metres. The 2 m mask limits occupancy, while these
 // patches cross both mask cells and the 12 m vegetation cache boundaries.
-function patch(x, z) {
+export function patch(x, z) {
   const gx = x * 0.19 + z * 0.074,
     gz = z * 0.19 - x * 0.074;
   const i = Math.floor(gx),

@@ -58,3 +58,5 @@ The demo uses a reduced Gerstner spectrum with JONSWAP energy weights, variance-
 [Plane](https://sketchfab.com/3d-models/plane-cedc8a07370747f7b0d14400cdf2faf9) by [osmosikum](https://sketchfab.com/osmosikum) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Cessna option uses a WebP-compressed derivative with adapted scale, glazing, tail pivots, yoke and propeller. The 840–2700 RPM range is visual tuning. This is a generic high-wing aircraft without type-specific aerodynamics.
 
 [Stylized Interbellum Rustborn Plane](https://sketchfab.com/3d-models/stylized-interbellum-rustborn-plane-18148ea4dfec4038bf5c263d996a94c5) by Alexander Verbruggen is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The demo adapts its materials, orientation and animation. This model retains its own licence.
+
+[WeedsJS](https://github.com/maxliebscher/WeedsJS) by Max Liebscher (MIT) supplies the living grass (`src/vegetation/weedsjs/`) and the meadow plants, which `scripts/bake-flyby-meadow.mjs` bakes into one atlas. Compare it with the former grass under **Settings → Buildings and landscape → Living grass & flowers**.

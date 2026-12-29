@@ -68,6 +68,7 @@ const licenses =
   text('LICENSE') +
   text('node_modules/jolt-physics/LICENSE') +
   text('node_modules/three/LICENSE') +
+  text('src/vegetation/weedsjs/LICENSE') +
   text('node_modules/cannon-es/LICENSE').replaceAll('*/', '');
 const gt = existsSync('private-assets/flyby/opel-gt.glb');
 const html = text(bench + '/index.html')

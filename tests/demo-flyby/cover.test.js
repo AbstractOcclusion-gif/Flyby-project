@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {PerspectiveCamera, Scene} from 'three';
 import {admitLonePlants, decodeCover, growTile, rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createUnderstory} from '../../bench/demo-flyby/understory.js';
+import {groundCover} from '../../bench/demo-flyby/living-grass.js';
 import {createForest, clearRoad, crownRadius} from '../../bench/demo-flyby/forest.js';
 import {decodeCoast} from '../../bench/demo-flyby/coast.js';
 import {createRoadSampler} from '../../bench/demo-flyby/networks.js';
@@ -152,4 +153,25 @@ test('trees slide back until the whole crown is clear of the carriageway', () =>
   assert.ok(clearRoad({roadGap}, far, 17, 0));
   assert.deepEqual(far, {x: 5, z: 40});
   assert.equal(clearRoad({roadGap: (x, z, out) => (Object.assign(out, {x, z: z - 1, distance: 1}), -1)}, {x: 0, z: 0}, 17, 0), false);
+});
+
+test('living grass keeps off roads, houses and the shore, and stands on the drawn ground', () => {
+  const house = {surface: (x, z) => (Math.abs(x + 255) < 3 && Math.abs(z - 1346) < 3 ? {y: 9} : null)};
+  const cover = groundCover(world, house, sample, field, 1.5),
+    out = {},
+    road = {};
+  let grown = 0;
+  for (let x = -600; x < 0; x += 5)
+    for (let z = 1100; z < 1700; z += 5) {
+      cover(x, z, out);
+      assert.ok(out.cover >= 0 && out.cover <= 1);
+      assert.equal(out.y, rootHeight(world, x, z, 1.5));
+      if (!out.cover) continue;
+      grown++;
+      assert.ok(out.y >= 1.6 && out.grow > 0 && out.grow <= 1);
+      assert.ok(!sample(x, z, road) || road.distance >= road.half);
+    }
+  assert.ok(grown > 1000);
+  cover(-255, 1346, out);
+  assert.equal(out.cover, 0);
 });
