@@ -8,6 +8,7 @@ import {place} from './place.js';
 const SIDE = 512;
 const SKINS = {lime: 2.4, render: 1.2, schist: 2, brick: 1.2, concrete: 2.4, block: 2};
 const slice = Object.fromEntries(Object.keys(SKINS).map((name, i) => [name, i]));
+export const SKIN_LAYER = Object.fromEntries(Object.entries(SKINS).map(([name, metres]) => [name, {layer: slice[name], metres}]));
 // Usual colour of the bare walls, sRGB.
 const BARE = {schist: [134, 113, 91], brick: [171, 104, 76], block: [172, 168, 158], concrete: [178, 174, 165]};
 const MODES = {plain: 0, worn: 1, bare: 2};

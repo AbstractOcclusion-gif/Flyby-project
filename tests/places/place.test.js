@@ -344,3 +344,23 @@ test('a site levels its ground, digs its pool, and its brook joins the streams',
   assert.ok(water(104, 203, out) && out.distance < 0.2);
   assert.ok(!water(300, 300, out));
 });
+
+test('hedges, walls and gates stay off the roads and stand on the ground', {skip: !place.boundaries}, async () => {
+  const {createEnclosures, decodeEnclosures} = await import('../../bench/demo-flyby/enclosures.js');
+  const data = {...decodeEnclosures(read('boundaries.gz')), skins: {}};
+  assert.ok(data.runs.length > 1000 && data.gates.length > 100);
+  const drawn = createEnclosures({scene: new Scene(), data, world, height: world.heightAt, shared: {}, lighting: ''});
+  const village = [...drawn.chunks.values()].sort((a, b) => b.gates.length - a.gates.length)[0];
+  drawn.build(village);
+  assert.deepEqual(Object.keys(village.meshes), ['hedges', 'walls', 'fences']);
+  for (const {geometry} of Object.values(village.meshes)) {
+    const {position} = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      assert.ok(Number.isFinite(y) && Math.abs(y - world.heightAt(x, z)) < 6, `${x},${y},${z}`);
+    }
+  }
+  const solid = drawn.solids();
+  for (let i = 0; i < solid.count; i++) assert.ok(world.roadGap(solid.getX(i), solid.getZ(i)) > -1.5);
+  drawn.dispose();
+});

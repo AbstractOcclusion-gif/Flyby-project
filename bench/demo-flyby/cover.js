@@ -98,6 +98,7 @@ export async function loadCover() {
     plantVariety: true,
     fineGrass: true,
     ...decodeCover(data, peaks, lone),
+    ...(place.boundaries && {hedges: new Map()}), // enclosures.js grows them
     lonePlants: true,
     photoRows: true,
     peaks: true,

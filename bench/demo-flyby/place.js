@@ -22,7 +22,7 @@ export const place = {
   closeUp: {x: 0, z: 800}, // m, centre of the 1.6 km square with the sharper photo
   // An inland place adds the URLs of its `trees` and of their `treeViews` (canopy.js), and of its
   // `rivers`, `beds` with the level of their water, and `current` with
-  // the flow of the wide ones. It can name a private `site` (site.js).
+  // the flow of the wide ones, and `boundaries` of its gardens (enclosures.js). It can name a private `site` (site.js).
   reliefRows: 667, // cells of 1.5 m from the origin to the north edge of the fine relief
   // Flight starts: x, altitude, z in m, heading in rad, then the camera's lift.
   // The keys are the ids of the buttons in index.html. Another place gives

@@ -11,6 +11,8 @@ const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
 export function sceneSolids(scene, buildings) {
   const meshes = [...SOLID_MESHES.map((name) => scene.getObjectByName(name)), ...(scene.getObjectByName('Site')?.children ?? [])];
   const soups = meshes.filter(Boolean).map((mesh) => mesh.geometry.attributes.position);
+  const enclosures = scene.getObjectByName('Enclosures');
+  if (enclosures) soups.push(enclosures.userData.solids());
   return createWalkSolids(buildings, soups, GROUND.cell * GROUND.cells);
 }
 

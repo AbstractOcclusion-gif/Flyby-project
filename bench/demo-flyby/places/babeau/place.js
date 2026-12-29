@@ -18,6 +18,7 @@ export const place = {
   rivers: new URL('./rivers.gz', import.meta.url),
   beds: new URL('./stream-beds.gz', import.meta.url),
   current: new URL('./river-current.gz', import.meta.url),
+  boundaries: new URL('./boundaries.gz', import.meta.url),
   trees: new URL('./trees.gz', import.meta.url),
   treeViews: new URL('../../canopy/canopy.png', import.meta.url),
   site: '/flyby/babeau-site.glb', // private, see ../../site.js
@@ -34,12 +35,14 @@ export const place = {
   walks: {
     babeau: {x: 1350.5, z: 1469.1, heading: -1.76, label: 'Babeau'},
     bouldoux: {x: 1925.5, z: 830, heading: -1.29, label: 'Bouldoux'},
+    gardens: {x: 1793.8, z: 1179.5, heading: 2.78, label: 'Garden street'},
     donnadieu: {x: 96.6, z: 2557.6, heading: -2.75, label: 'Donnadieu'},
     stream: {x: 1497.7, z: 1559.8, heading: -1.98, label: 'Small stream'},
     vines: {x: 686, z: 2712, heading: 1.4, label: 'Vineyard track'},
   },
   drives: {
     village: {x: 1616.2, z: 1527.1, heading: 0.74, label: 'Babeau'},
+    gardens: {x: 1781.2, z: 1212.4, heading: 2.78, label: 'Garden street'},
     main: {x: 2935.4, z: 2314.7, heading: 0.79, label: 'D612'},
     hills: {x: -3100, z: -316, heading: -1.03, label: 'Route de Rieussec'},
     cauduro: {x: -1434.9, z: -120.2, heading: -2.62, label: 'Cauduro'},

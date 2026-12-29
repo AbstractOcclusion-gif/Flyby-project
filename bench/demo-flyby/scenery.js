@@ -310,6 +310,7 @@ export async function createScenery(
     moonBeam: sunlight.uniforms.moonBeam,
     seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
+    gardenOptions: terrain.gardenOptions,
     surfControls: {
       beachWash: material.uniforms.beachWash,
       brightSurf: material.uniforms.brightSurf,

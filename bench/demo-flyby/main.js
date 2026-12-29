@@ -183,6 +183,9 @@ async function start() {
   $('wallCheck').onchange = () => {
     networks.walls = $('wallCheck').checked;
   };
+  $('gardenCheck').onchange = () => {
+    scenery.gardenOptions.enclosures = $('gardenCheck').checked;
+  };
   $('oakCheck').onchange = () => {
     oak.enabled = $('oakCheck').checked;
   };
