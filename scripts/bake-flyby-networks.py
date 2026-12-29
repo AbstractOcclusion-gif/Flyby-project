@@ -63,6 +63,10 @@ SHORE = 2  # flag of a pond's bank, whose water lies on one side of the segment
 STATION = 4.0  # m between the points moved to the bottom of the LiDAR channel
 CHANNEL = 5  # m searched on either side for that bottom
 SETTLE = 5  # stations averaged, so that one low pixel does not bend a stream
+# Streets. The survey can draw one several metres off, against or under the houses.
+FACADE = 0.6  # m kept between a carriageway and a house, where the street has room
+LOOK = 9.0  # m searched on either side for a house
+DRIVEN = 1.25  # m, half width from which a road is moved. Paths may follow a wall.
 # High-voltage lines. Every vertex of a line is a surveyed pylon.
 SAME_PLACE = 1.0  # m
 NO_HEIGHT = -999  # BD TOPO writes -1000 where a vertex has no altitude
@@ -253,6 +257,70 @@ class Ground:
         return np.nan if tile is None else tile[min(999, int(-north % 1000)), int(east % 1000)]
 
 
+class Streets:
+    """Moves roads into the middle of the gap the houses leave them."""
+
+    def __init__(self):
+        from shapely import STRtree
+        from shapely.geometry import Polygon
+        houses = {}
+        for feature in layer('batiment'):
+            for n, part in enumerate(feature['geometry']['coordinates']):
+                houses[feature['properties']['cleabs'], n] = Polygon([(c[0] - ORIGIN_X, ORIGIN_Y - c[1]) for c in part[0]])
+        self.houses = [h.buffer(0) for h in houses.values()]
+        self.tree = STRtree(self.houses)
+        self.nodes = {}  # shift of the points that roads share, from the widest road there
+        self.moved = 0
+
+    def clear(self, p, n):
+        """Metres from the axis to the first house along n, below zero inside one."""
+        from shapely.geometry import LineString, Point
+        ray = LineString([p, p + n * LOOK])
+        near = [self.houses[k] for k in self.tree.query(ray, predicate='intersects')]
+        inside = [h for h in near if h.contains(Point(p))]
+        if inside:
+            return -max(h.intersection(ray).length for h in inside)
+        return min((ray.intersection(h).distance(Point(p)) for h in near), default=LOOK)
+
+    def centre(self, line, half):
+        """line: x, z and height of a road's axis. Returns it with a point at least every STATION."""
+        if half < DRIVEN:
+            return line
+        lengths = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))])
+        # Keep the surveyed corners and fill the straights between them.
+        stations = np.unique(np.concatenate([lengths, *(
+            np.linspace(a, b, max(1, int(np.ceil((b - a) / STATION))) + 1) for a, b in zip(lengths, lengths[1:]))]))
+        dense = np.stack([np.interp(stations, lengths, line[:, k]) for k in range(line.shape[1])], axis=1)
+        along = np.gradient(dense[:, :2], axis=0)
+        across = np.stack([-along[:, 1], along[:, 0]], axis=1) / np.maximum(np.hypot(*along.T), 1e-6)[:, None]
+        shift = np.zeros(len(dense))
+        for k, (p, n) in enumerate(zip(dense[:, :2], across)):
+            ahead, behind = self.clear(p, n), self.clear(p, -n)
+            need = half + FACADE - min(ahead, behind)
+            if need > 0:
+                shift[k] = np.sign(ahead - behind) * min(need, abs(ahead - behind) / 2)
+        if shift.any():
+            # Reach the full shift at the narrowest point, then ease out over a few stations.
+            window = np.pad(shift, SETTLE, mode='edge')
+            strongest = [max(window[k:k + SETTLE], key=abs) for k in range(SETTLE // 2 + 1, len(shift) + SETTLE // 2 + 1)]
+            shift = np.convolve(np.pad(strongest, SETTLE // 2, mode='edge'), np.ones(SETTLE) / SETTLE, mode='valid')
+            self.moved += 1
+        offset = across * shift[:, None]
+        for k in (0, -1):
+            offset[k] = self.nodes.setdefault(tuple(np.round(dense[k, :2], 1)), offset[k])
+        if not offset.any():
+            return line
+        # The ends take the shared shift, and the rest leads up to it.
+        for end, order in ((0, range(1, len(dense))), (-1, range(2, len(dense) + 1))):
+            for step, k in enumerate(order, 1):
+                if step >= SETTLE:
+                    break
+                k = k if end == 0 else -k
+                offset[k] += (offset[end] - offset[k]) * (1 - step / SETTLE)
+        dense[:, :2] += offset
+        return dense
+
+
 def settle(line, ground):
     """Move a mapped brook sideways to the bottom of its channel. Its ends stay joined."""
     lengths = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
@@ -351,14 +419,36 @@ def power_lines():
     return result
 
 
+def joined(bridges):
+    """One bridge where the survey cuts it into sections, which would each come down to the ground."""
+    whole = []
+    for bridge in bridges:
+        points = bridge['points']
+        for other in [b for b in whole if b['kind'] == bridge['kind']]:
+            ends = other['points']
+            if points[0] in (ends[0], ends[-1]):
+                points = points[::-1]
+            if points[-1] == ends[-1]:
+                ends = ends[::-1]
+            if points[-1] == ends[0]:
+                points = points + ends[1:]
+                whole.remove(other)
+        whole.append({**bridge, 'points': points})
+    return whole
+
+
 def main():
     field = Field()
     bridges = []
     stats = dict(ground=0, bridge=0, tunnel=0, skipped=0, metres=0.0)
 
+    streets = None if place.COAST else Streets()
+
     def add(feature, half, level, rail):
         height = level_of(feature['properties'])
         for line in lines(feature):
+            if streets and not rail:
+                line = streets.centre(line, half)
             if height < 0:
                 stats['tunnel'] += 1
                 continue
@@ -378,7 +468,10 @@ def main():
                 travelled += float(np.hypot(*(b - a)))
             stats['metres'] += travelled
 
-    for feature in layer('troncon_de_route'):
+    roads = layer('troncon_de_route')
+    if streets:  # the widest road decides where a crossing goes
+        roads.sort(key=lambda f: -(road(f['properties']) or (0,))[0])
+    for feature in roads:
         style = road(feature['properties'])
         if style is None:
             stats['skipped'] += 1
@@ -397,6 +490,8 @@ def main():
                 # A missing altitude is null: the page then gives the wall a typical height.
                 walls.append(dict(kind=kind, points=[[round(x, 1), round(z, 1), round(y, 1) if y > NO_HEIGHT else None]
                                                      for x, z, y in points]))
+    if streets:
+        print(streets.moved, 'road sections moved between houses')
     inside = (field.edge < 0).mean()
     print(stats, f'covered {100 * inside:.2f}% of the bay', 'kinds', len(field.kinds) - 1, 'walls', len(walls))
     if len(field.kinds) > 256:
@@ -404,7 +499,7 @@ def main():
     (ASSETS / 'networks.gz').write_bytes(gzip.compress(field.bytes(), 9, mtime=0))
     pack = dict(kinds=[[0, 0, 0]] + [list(k) for k in field.kinds[1:]], bridges=bridges, walls=walls)
     if not place.COAST:
-        pack.update(water=rivers(), lines=power_lines())
+        pack.update(bridges=joined(bridges), water=rivers(), lines=power_lines())
     (ASSETS / 'networks.json').write_text(json.dumps(pack, separators=(',', ':')) + '\n')
 
 

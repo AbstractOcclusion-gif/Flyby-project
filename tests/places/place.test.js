@@ -10,6 +10,12 @@ import {decodeDistrict} from '../../bench/demo-flyby/district.js';
 import {decodeTrees} from '../../bench/demo-flyby/canopy.js';
 import {createRoadSampler} from '../../bench/demo-flyby/networks.js';
 import {createSampler} from '../../bench/demo-flyby/segment-field.js';
+import {tautProfile} from '../../bench/demo-flyby/bridges.js';
+import {createBuildings} from '../../bench/demo-flyby/buildings.js';
+import {rootHeight} from '../../bench/demo-flyby/cover.js';
+import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
+import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
+import initJolt from 'jolt-physics';
 import {conductorSpans} from '../../bench/demo-flyby/power/conductors.js';
 import {gradeRoads} from '../../bench/demo-flyby/road-grade.js';
 import {STYLE_BYTES} from '../../bench/demo-flyby/true-colours.js';
@@ -54,9 +60,9 @@ test('the clouds clear the ground, and every start flies ten seconds without tou
   assert.ok(place.routes[place.intro] && place.routes[place.restart]);
 });
 
-test('every walk starts on a mapped road', () => {
+test('every walk and every drive starts on a mapped road', () => {
   const road = {};
-  for (const [id, {x, z, label}] of Object.entries(place.walks)) {
+  for (const [id, {x, z, label}] of [...Object.entries(place.walks), ...Object.entries(place.drives)]) {
     assert.ok(label && sample(x, z, road) && road.distance < road.half, id);
   }
 });
@@ -114,4 +120,54 @@ test('high-voltage cables hang clear of the ground between their pylons', () => 
         low += y - world.heightAt(x, z) < 3;
       }
   assert.ok(low / points < 0.02, `${low} of ${points}`);
+});
+
+const near = (x, z) => (world.relief.active(x, z) ? rootHeight(world, x, z, 1.5) : world.heightAt(x, z));
+
+test('a bridge is flush with the road at both ends and never dips under a bank', () => {
+  const {bridges} = JSON.parse(readFileSync(new URL('networks.json', folder)));
+  const ends = new Set();
+  for (const {points, width} of bridges) {
+    for (const end of [points[0], points.at(-1)]) {
+      assert.ok(!ends.has(end.join()), 'two sections left apart at ' + end);
+      ends.add(end.join());
+    }
+    const stations = tautProfile(points, {heightAt: near}, width);
+    for (const p of stations.slice(1, -1)) assert.ok(p.y > near(p.x, p.z), `${p.x},${p.z}`);
+    for (const p of [stations[0], stations.at(-1)]) assert.ok(Math.abs(p.y - near(p.x, p.z)) < 0.1);
+  }
+});
+
+test('a car follows the main road through the village without leaving it', async () => {
+  // Proportions of the CC0 car the public page drives.
+  const suv = {
+    size: {x: 2.166667, z: 3.9},
+    layout: {halfTrack: 0.613889, frontAxle: 1.097778, rearAxle: -0.808889, wheelRadius: 0.433333, wheelWidth: 0.505556},
+  };
+  const car = createDrivePhysics(await initJolt(), suv, {
+    living: true,
+    height: near,
+    sample,
+    solids: createWalkSolids(createBuildings(), [], 24),
+    start: place.drives.main,
+  });
+  const {position: p, nose} = car,
+    road = {},
+    from = p.clone();
+  try {
+    for (let frame = 0; frame < 40 * 60; frame++) {
+      assert.ok(sample(p.x + nose.x * 10, p.z + nose.z * 10, road));
+      const turn = Math.atan2(road.x - p.x, road.z - p.z) - car.heading;
+      const steer = -2 * Math.atan2(Math.sin(turn), Math.cos(turn));
+      assert.ok(car.step(1 / 60, {steer: Math.max(-1, Math.min(1, steer)), throttle: 1, handBrake: false}));
+      assert.ok(sample(p.x, p.z, road) && road.distance < road.half);
+    }
+    assert.ok(p.distanceTo(from) > 300 && car.vehicle.wheels.every((w) => w.grounded));
+    // Put back on the road where it last stood on it, not at the start.
+    const last = p.clone();
+    car.recover();
+    assert.ok(p.distanceTo(last) < 15);
+  } finally {
+    car.dispose();
+  }
 });

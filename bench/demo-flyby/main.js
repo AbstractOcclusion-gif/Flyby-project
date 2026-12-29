@@ -477,7 +477,7 @@ async function start() {
     }
   }
   $('driveStart').onclick = () =>
-    enterGround($('driveStart'), 'Preparing the coast road…', 'Drive unavailable', async () => {
+    enterGround($('driveStart'), place.coast ? 'Preparing the coast road…' : 'Preparing the roads…', 'Drive unavailable', async () => {
       const {prepareCar, startDrive} = await import('./drive.js');
       const car = await prepareCar();
       if (roadOverrides.includes($('footprints'))) await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -488,7 +488,7 @@ async function start() {
       return {
         start: (shared) => startDrive({...car, ...shared}),
         hello: (mode) =>
-          mode.car.pages ? 'Collioure → Port-Vendres → Banyuls · Hold Go' : 'Coast road · Hold Go and follow the bend left',
+          !place.coast ? 'Every road is open · Hold Go' : mode.car.pages ? 'Collioure → Port-Vendres → Banyuls · Hold Go' : 'Coast road · Hold Go and follow the bend left',
       };
     });
   $('walkStart').onclick = () =>

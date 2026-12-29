@@ -2,8 +2,7 @@ import {place} from './place.js';
 import * as T from 'three';
 import {loadJolt} from './drive.js';
 import {createWalkPhysics} from './walk-physics.js';
-import {createWalkSolids} from './walk-solids.js';
-import {GROUND} from './walk-ground.js';
+import {sceneSolids} from './walk-solids.js';
 import {loadWalker} from './walk-avatar.js';
 import {createGroundLight} from './ground-light.js';
 import {makeContactShadow} from './landing.js';
@@ -34,8 +33,6 @@ const RUN_KEYS = ['ShiftLeft', 'ShiftRight'],
   JUMP = 'Space';
 // What the page says when the walker is put back (see walk-physics.js).
 const BACK = {edge: 'Edge of the ground · back at the start', deep: 'Too deep · back on the shore'};
-// The drawn meshes a walker collides with, triangle for triangle.
-const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
 const SHADOW = [0, 0, 0]; // black: seen from so close, a tinted one glows on shaded asphalt
 const UP = new T.Vector3(0, 1, 0);
 const $ = (id) => document.getElementById(id);
@@ -47,8 +44,7 @@ export async function prepareWalk() {
 export function startWalk({J, character, scene, scenery, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
-  const soups = SOLID_MESHES.map((name) => scene.getObjectByName(name)?.geometry.attributes.position).filter(Boolean);
-  const solids = createWalkSolids(scenery.buildings, soups, GROUND.cell * GROUND.cells);
+  const solids = sceneSolids(scene, scenery.buildings);
   const body = createWalkPhysics(J, scenery.ground, Object.values(WALK_STARTS)[0], solids),
     {controller, previous} = body;
   const walker = new T.Group();

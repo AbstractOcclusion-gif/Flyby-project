@@ -18,7 +18,7 @@ export const place = {
   reliefRows: 667, // cells of 1.5 m from the origin to the north edge of the fine relief
   // Flight starts: x, altitude, z in m, heading in rad, then the camera's lift.
   // The keys are the ids of the buttons in index.html. Another place gives
-  // `labels` for its own keys, and a `label` to each walk.
+  // `labels` for its own keys, and a `label` to each walk, and its `drives`: starts on roads.
   routes: {
     basin: [-3010, 365, 1800, -2.56, 0.285],
     valleys: [-2600, 420, 3560, -0.095, 0.44],

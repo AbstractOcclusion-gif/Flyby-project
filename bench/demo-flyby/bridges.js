@@ -43,10 +43,44 @@ export function bridgeProfile(points, world) {
   return stations;
 }
 
-export function createBridges(spans, world, uniforms, lighting, buildings) {
+// For places driven end to end, on the ground that is drawn close up. The deck
+// is a string pulled tight over the ground between its landings: level with the
+// road at both ends, and never below a bank on the way.
+const TAUT = {station: 2, clear: 0.05}; // m between stations, m above the ground
+export function tautProfile(points, {heightAt}, width) {
+  const stations = [];
+  points.slice(1).forEach(([bx, bz], i) => {
+    const [ax, az] = points[i],
+      leg = Math.hypot(bx - ax, bz - az),
+      steps = Math.max(1, Math.ceil(leg / TAUT.station)),
+      travelled = stations.at(-1)?.s ?? 0;
+    for (let k = i ? 1 : 0; k <= steps; k++) {
+      const x = T.MathUtils.lerp(ax, bx, k / steps),
+        z = T.MathUtils.lerp(az, bz, k / steps);
+      const across = [-0.5, 0, 0.5].map((u) => heightAt(x - ((bz - az) / leg) * u * width, z + ((bx - ax) / leg) * u * width));
+      stations.push({x, z, s: travelled + (leg * k) / steps, ground: Math.min(...across), high: Math.max(...across) + TAUT.clear});
+    }
+  });
+  if (stations.length < 2 || stations.at(-1).s < 1) return [];
+  for (const end of [stations[0], stations.at(-1)]) end.high = heightAt(end.x, end.z) + TAUT.clear;
+  const hull = [];
+  for (const p of stations) {
+    const sags = ([a, b]) => (b.high - a.high) * (p.s - a.s) <= (p.high - a.high) * (b.s - a.s);
+    while (hull.length > 1 && sags(hull.slice(-2))) hull.pop();
+    hull.push(p);
+  }
+  let h = 1;
+  for (const p of stations) {
+    if (p.s > hull[h].s) h++;
+    p.y = T.MathUtils.mapLinear(p.s, hull[h - 1].s, hull[h].s, hull[h - 1].high, hull[h].high);
+  }
+  return stations;
+}
+
+export function createBridges(spans, world, uniforms, lighting, buildings, profile = bridgeProfile) {
   const {slab, finish} = createStripMesh('Bridges', uniforms, lighting);
   for (const {kind, width, level, points} of spans) {
-    const stations = bridgeProfile(points, world);
+    const stations = profile(points, world, width);
     const body = BODY[kind],
       half = width / 2 + SPAN.kerb,
       wall = SPAN.parapet[kind],

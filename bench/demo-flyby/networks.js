@@ -1,6 +1,6 @@
 import * as T from 'three';
 import pack from './assets/networks.json' with {type: 'json'};
-import {createBridges} from './bridges.js';
+import {createBridges, tautProfile} from './bridges.js';
 import {gradeRoads} from './road-grade.js';
 import {createWalls} from './walls.js';
 import {PAINT, LEVEL, LUMA, float, roadSurfaceGLSL} from './road-surface.js';
@@ -76,10 +76,13 @@ export async function loadNetworks() {
       wallsOn = on;
     },
     // Called by the terrain once its world, fog and lighting exist.
-    attach(scene, world, shared, lighting, buildings) {
+    // near(x, z): height of the ground as it is drawn close to the camera.
+    attach(scene, world, shared, lighting, buildings, near) {
       gradeRoads(world, sample);
       rivers?.attach(world);
-      const bridges = createBridges(pack.bridges, world, shared, lighting, buildings),
+      const bridges = place.coast
+          ? createBridges(pack.bridges, world, shared, lighting, buildings)
+          : createBridges(pack.bridges, {heightAt: near}, shared, lighting, buildings, tautProfile),
         walls = createWalls(pack.walls, world, shared, lighting),
         power = pack.lines && createPowerLines(scene, pack.lines, world.heightAt, shared, lighting);
       scene.add(bridges.mesh, walls.mesh);

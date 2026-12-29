@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import * as T from 'three';
 import initJolt from 'jolt-physics';
 import {loadOpel} from './opel.js';
@@ -13,6 +14,7 @@ import {openPassage} from './street-clearance.js';
 import {showRoad} from './road-finish.js';
 import {starts, approachHeight, junctionBounds} from './drive-road.js';
 import {createGroundLight} from './ground-light.js';
+import {sceneSolids} from './walk-solids.js';
 let runtime;
 const $ = (id) => document.getElementById(id);
 // One Jolt module for every mode that stands on the ground.
@@ -34,18 +36,22 @@ export async function prepareCar() {
 export function startDrive({J, suv, living, scenery, networks, scene, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
-  const layer = $('livingRoad').checked ? createRoadLayer($('tour').checked) : null;
+  // Away from Collioure there is no set route: every road is open, on the ground as it is.
+  const open = !place.coast;
+  const layer = !open && $('livingRoad').checked ? createRoadLayer($('tour').checked) : null;
   const net = layer?.network;
   const plan = net && streetPlan(net);
   const legend = $('plot').querySelector('span');
   const oldLegend = legend.textContent;
-  const surface = layer
-    ? scenery.roadSurface(
-        (original) => layer.filter(approachHeight(original)),
-        net ? corridor : roadBounds,
-        net,
-      )
-    : scenery.roadSurface(approachHeight, junctionBounds);
+  const surface = open
+    ? {height: scenery.ground, restore() {}}
+    : layer
+      ? scenery.roadSurface(
+          (original) => layer.filter(approachHeight(original)),
+          net ? corridor : roadBounds,
+          net,
+        )
+      : scenery.roadSurface(approachHeight, junctionBounds);
   const height = layer ? layer.surface(surface.height) : surface.height;
   let car, pavement, streets, restoreStrips;
   try {
@@ -62,6 +68,8 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       sample: layer ? layer.query : networks.sample,
       buildings: scenery.buildings,
       walls: scene.getObjectByName('Walls')?.geometry.attributes.position,
+      solids: open && sceneSolids(scene, scenery.buildings),
+      start: open && Object.values(place.drives)[0],
     });
   } catch (e) {
     streets?.dispose();
@@ -176,8 +184,8 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
   const click = (id, fn) => $(id).addEventListener('click', fn, {signal});
   click('roadFly', leave);
   click('recoverCar', () => recover());
-  $('tourStops').hidden = !net;
-  const stops = layer ? {...starts, ...net?.starts, lane: housesStart, bridge: bridgeStart} : starts;
+  $('tourStops').hidden = !net && !open;
+  const stops = open ? place.drives : layer ? {...starts, ...net?.starts, lane: housesStart, bridge: bridgeStart} : starts;
   $('start-bridge').hidden = !layer;
   $('routeNote').textContent = net
     ? 'Follow the asphalt to Banyuls. Use 15 km/h in town. Select Return to drive back.'
@@ -300,7 +308,11 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
         wheels[i].quaternion.copy(w.quaternion);
       }
       shadow.position.copy(position);
-      shadow.position.y = height(position.x, position.z) + (layer ? 0.021 : 0.045);
+      // On an open drive a bridge can lie between the car and the ground.
+      const under = open
+        ? vehicle.wheels.reduce((sum, w) => sum + w.position.y / 4, -suv.layout.wheelRadius)
+        : height(position.x, position.z);
+      shadow.position.y = under + (layer ? 0.021 : 0.045);
       shadow.quaternion.copy(rotation);
       shadow.rotateX(-Math.PI / 2);
       light.update(position, day);

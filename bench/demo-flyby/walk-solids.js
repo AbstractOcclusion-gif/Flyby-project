@@ -1,10 +1,17 @@
-import {tileKey} from './walk-ground.js';
+import {GROUND, tileKey} from './walk-ground.js';
 
 // What stands on the ground and stops a walker, handed to the ground tiles:
 // the sides of the buildings, from the collision records the drive's mesh
 // also reads, and the drawn triangles of the walls, bridges and landmarks.
 // Each side or triangle goes into every tile it reaches, so a long one is
 // there whichever tile the walker meets it from.
+
+// The drawn meshes that are met triangle for triangle.
+const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
+export function sceneSolids(scene, buildings) {
+  const soups = SOLID_MESHES.map((name) => scene.getObjectByName(name)?.geometry.attributes.position).filter(Boolean);
+  return createWalkSolids(buildings, soups, GROUND.cell * GROUND.cells);
+}
 
 // buildings: the page's collision records (near(x, z)). soups: position
 // attributes of unindexed meshes, three vertices a triangle. size: m, a tile's

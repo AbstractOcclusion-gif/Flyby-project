@@ -253,21 +253,21 @@
       <h3>D05 · Living Vehicle</h3>
       <div id="roadMenu">
         <div class="grid landscape">
-          <button data-coast id="driveStart">Drive Collioure</button><button id="walkStart">Walk Collioure</button><button data-coast id="surveyStop">Canal survey</button>
+          <button id="driveStart">Drive Collioure</button><button id="walkStart">Walk Collioure</button><button data-coast id="surveyStop">Canal survey</button>
         </div>
         <label data-coast id="livingSelect">Living Vehicle · off for D04<input type="checkbox" id="livingCar" checked /></label>
-        <div data-coast id="driveSetup">
+        <div id="driveSetup">
           <label>Powered speed<select id="driveLimit"><option value="20">Town · 20 km/h</option><option value="40" selected>Coast · 40 km/h</option><option value="60">Sport · 60 km/h</option></select></label>
           <label id="wipeSelect">Wipers<select id="wiperMode"><option value="auto">Auto</option><option value="fast">Fast</option><option value="off">Off</option></select></label>
           <p>Tap AUTO for manual shifts. Slide a pedal down for less pressure. Hold Brake at rest for reverse. Q / E signal · H hazards · M transmission · , / . shift · V wipers.</p>
         </div>
-        <div data-coast id="gtChoice" hidden>
+        <div id="gtChoice" hidden>
           <label id="gtSelect">Opel GT · off for SUV<input type="checkbox" id="opel" /></label>
           <label id="lampSelect">Open headlights · automatic at dusk<input type="checkbox" id="gtLights" /></label>
         </div>
         <label data-coast id="tripChoice">Côte Vermeille · off for D02<input type="checkbox" id="tour" checked /></label>
         <label data-coast id="roadChoice">Living Roads · off for D01.1<input type="checkbox" id="livingRoad" checked /></label>
-        <div data-coast class="grid" id="tourStops">
+        <div class="grid" id="tourStops">
           <button id="start-departure">Collioure</button><button id="start-port">Port-Vendres</button><button id="start-ridge">Corniche</button>
           <button id="start-quay">Quai</button><button id="start-paulilles">Paulilles</button><button id="start-banyuls">Banyuls</button><button id="start-return">Return</button>
         </div>
@@ -285,8 +285,8 @@
         <p data-coast>Survey marks show the five sections reviewed in N09. The four groups on lot 1999 had dark blue shutters. The entrance on 2440 remains unknown.</p>
         <p data-coast id="routeNote">Switch off Living Roads before entering Drive to compare D01.1.</p>
         <p>On foot: <a href="https://sketchfab.com/3d-models/mixamo-bot-character-lowpoly-c0c4d8c54d394e50821c193bd201f24d" target="_blank" rel="noopener">Mixamo bot character (Lowpoly)</a> by Rzyas or, in private builds, <a href="https://sketchfab.com/3d-models/cool-man-ad14b71697dd4ea7836c1f06c75e5f72" target="_blank" rel="noopener">Cool Man</a> by ardhanaputra, both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, animated with the Universal Animation Library by <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0).</p>
-        <p data-coast id="gtCredits">Opel GT Retopo by <a href="https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe" target="_blank" rel="noopener">systmh</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Scale, wheels, materials, animation, lighting and wipers adapted under the same licence. Tap the camera twice for the driver’s seat.</p>
-        <p data-coast>Kenney SUV · Car Kit 3.1 · CC0. Hold brake to reverse.</p>
+        <p id="gtCredits">Opel GT Retopo by <a href="https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe" target="_blank" rel="noopener">systmh</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Scale, wheels, materials, animation, lighting and wipers adapted under the same licence. Tap the camera twice for the driver’s seat.</p>
+        <p>Kenney SUV · Car Kit 3.1 · CC0. Hold brake to reverse.</p>
       </div>
       <h3 data-coast>Collioure · N14</h3>
       <div class="grid landscape" data-coast>
@@ -648,7 +648,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
       <div id="pedals"><button id="park">Handbrake</button><button id="brake">Brake<br>REV</button><button id="go">Go</button></div>
       <pre id="roadData" hidden></pre>
     </div>
-    <div class="hud" id="evidenceKey" hidden>
+    <div data-coast class="hud" id="evidenceKey" hidden>
       <button id="flipSurvey">Survey only</button>
       <span id="legend" hidden>● Opening group · □ Upper opening · Plain = unknown</span>
     </div>

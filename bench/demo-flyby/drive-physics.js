@@ -2,27 +2,37 @@ import {createJoltHost, createFixedStep} from '../../src/core/index.js';
 import {createVehicle} from '../../src/vehicle/index.js';
 import {Vector3, Quaternion, MathUtils} from 'three';
 import {roadPages, roadMesh, starts, inBounds, distanceToRoad} from './drive-road.js';
+import {createWalkGround} from './walk-ground.js';
+import {BAY, SOUTH} from './coast.js';
+import {LEVEL} from './road-surface.js';
 
 import {createRoadDriver, roadTune} from './drive-train.js';
 
 export const suspension = {mount: 0.15, min: 0.15, max: 0.4, rest: 0.33};
+// m inside the edge of the survey where an open drive turns back.
+const RIM = 60;
+// surface.solids makes the drive open: ground tiles follow the car anywhere in
+// the survey, as they follow the walker, instead of one mesh along a set route.
 export function createDrivePhysics(J, suv, surface) {
   const host = createJoltHost(J);
   const stepper = createFixedStep(),
     position = new Vector3(),
     rotation = new Quaternion(),
     nose = new Vector3();
-  const {height, sample, layer} = surface;
-  let road, body, vehicle, pages;
+  const {height, sample, layer, solids} = surface;
+  const safeLevel = solids ? LEVEL.gravel : LEVEL.asphalt;
+  let road, body, vehicle, pages, ground;
   function dispose() {
     vehicle?.dispose();
     pages?.dispose();
+    ground?.dispose();
     if (body) host.remove(body);
     if (road) host.remove(road.body);
     host.dispose();
   }
   try {
-    road = roadMesh(host, surface);
+    if (solids) ground = createWalkGround(host, height, solids);
+    else road = roadMesh(host, surface);
     if (layer?.network) pages = roadPages(host, layer);
     body = host.addBox({
       halfExtents: [suv.size.x / 2, 0.25, suv.size.z / 2],
@@ -67,6 +77,7 @@ export function createDrivePhysics(J, suv, surface) {
     if (start) safe = {...start};
     const {x, z, heading: h} = safe;
     pages?.update(x, z);
+    ground?.update(x, z, true);
     vehicle.teleport(x, height(x, z) + suv.layout.wheelRadius + 0.49, z, h);
     stepper.reset();
     input.steer = input.throttle = elapsed = 0;
@@ -79,7 +90,7 @@ export function createDrivePhysics(J, suv, surface) {
     }
     read();
   }
-  recover(layer?.network?.starts.departure ?? starts.coast);
+  recover(surface.start ?? layer?.network?.starts.departure ?? starts.coast);
   let wetness = 0;
   function step(dt, controls, rain = 0) {
     // One static material for the bounded corridor. Quantize changes to
@@ -101,10 +112,12 @@ export function createDrivePhysics(J, suv, surface) {
         : throttle * MathUtils.clamp((limit - vehicle.speed * Math.sign(throttle)) / 1.6, 0, 1);
     }
     pages?.update(position.x, position.z);
+    ground?.update(position.x, position.z);
     stepper.advance(dt, advance);
     read();
     const {x, y, z} = position;
-    if (!inBounds(x, z, layer) || y < height(x, z) - 0.1 || !Number.isFinite(y)) {
+    const inside = solids ? Math.max(Math.abs(x), Math.abs(z - SOUTH)) < BAY / 2 - RIM : inBounds(x, z, layer);
+    if (!inside || y < height(x, z) - 0.1 || !Number.isFinite(y)) {
       recover();
       return false;
     }
@@ -112,17 +125,17 @@ export function createDrivePhysics(J, suv, surface) {
     if (
       elapsed > 0.5 &&
       Math.abs(vehicle.speed) > 1 &&
-      (layer ? x > layer.westEnd + 4 : distanceToRoad(x, z) < 3 && x > 172) &&
+      (solids || (layer ? x > layer.westEnd + 4 : distanceToRoad(x, z) < 3 && x > 172)) &&
       sample(x, z, r) &&
       !r.rail &&
-      r.level >= 0.75 &&
+      r.level >= safeLevel &&
       r.distance < r.half - 1.08 &&
       vehicle.wheels.every(
         (w) =>
           w.grounded &&
           sample(w.position.x, w.position.z, r) &&
           !r.rail &&
-          r.level >= 0.75 &&
+          r.level >= safeLevel &&
           r.distance < r.half,
       )
     ) {
@@ -137,7 +150,7 @@ export function createDrivePhysics(J, suv, surface) {
   }
   return {
     host,
-    road,
+    road: road ?? ground,
     pages,
     vehicle,
     driver,

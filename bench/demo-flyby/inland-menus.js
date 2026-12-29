@@ -5,6 +5,10 @@ export function inlandMenus($, place) {
   document.title = 'Flyby 17 · ' + place.name;
   document.querySelector('#splash span').textContent = 'Loading ' + place.name + '…';
   $('walkStart').textContent = 'Walk ' + place.name;
+  $('driveStart').textContent = 'Drive ' + place.name;
+  const [, country] = $('driveLimit').options;
+  country.textContent = 'Country · 40 km/h';
+  $('driveLimit').add(new Option('Main road · 80 km/h', '80'));
   $('skyDate').previousSibling.textContent = place.name;
   $('regionTitle').textContent = place.region;
   const buttons = (parent, prefix, names) =>
@@ -14,5 +18,7 @@ export function inlandMenus($, place) {
       ),
     );
   buttons('regionStarts', '', place.labels);
-  buttons('walkStops', 'walk-', Object.fromEntries(Object.entries(place.walks).map(([id, {label}]) => [id, label])));
+  const names = (starts) => Object.fromEntries(Object.entries(starts).map(([id, {label}]) => [id, label]));
+  buttons('walkStops', 'walk-', names(place.walks));
+  buttons('tourStops', 'start-', names(place.drives));
 }

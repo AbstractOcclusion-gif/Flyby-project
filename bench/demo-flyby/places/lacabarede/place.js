@@ -31,4 +31,11 @@ export const place = {
     east: {x: 377.9, z: -479.9, heading: 2.75, label: 'East road'},
     forest: {x: 306.8, z: 905.7, heading: 2.45, label: 'Forest track'},
   },
+  drives: {
+    village: {x: 151.8, z: -509.0, heading: 1.09, label: 'Village'},
+    main: {x: 562.6, z: -276.5, heading: -2.37, label: 'D612'},
+    angles: {x: -107.6, z: -1755.0, heading: -2.17, label: 'Route d’Anglès'},
+    dressou: {x: 374.4, z: 1170.0, heading: -1.64, label: 'Dressou'},
+    track: {x: 306.8, z: 905.7, heading: 2.45, label: 'Forest track'},
+  },
 };
