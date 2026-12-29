@@ -89,8 +89,9 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       clip = clipRain(this.meshes, camera, renderer);
       bolts = harbourLightning(scene, anchor, scenery, strike);
     },
-    occlude(depth) {
-      clip(depth, effects.value.y > 0 && local.rain > 0);
+    // driving: the car stands in the scene, so without this the rain falls through its cabin.
+    occlude(depth, driving) {
+      clip(depth, (driving || effects.value.y > 0) && local.rain > 0);
     },
     impacts(p, light, level) {
       contacts.update(p, field.time, local.rain * effects.value.y, light, strike.value.w, level);

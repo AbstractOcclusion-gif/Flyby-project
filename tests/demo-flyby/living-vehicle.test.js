@@ -70,6 +70,10 @@ test('blades sweep actual drops on curved GT glass, then park and release the ai
   assert.equal(body.children.length, 2);
   assert.ok(rain.visible);
   assert.ok(body.children[1].geometry.instanceCount <= 1200);
+  // Standing in the rain: enough drops to see, and they outlast a wiper stroke.
+  assert.ok(body.children[1].geometry.instanceCount > 150);
+  rain.update(1.5, camera, rig, false, 0, true, 1, screen);
+  assert.ok(rain.visible);
   rain.update(0.033, camera, rig, false, 0, false, 1);
   assert.equal(body.children.length, 1);
   assert.equal(scene.children.length, 1);

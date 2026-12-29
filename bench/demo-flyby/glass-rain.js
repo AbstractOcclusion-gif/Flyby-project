@@ -4,6 +4,17 @@ import * as T from 'three';
 const {clamp, smoothstep} = T.MathUtils;
 const capacity = 1200;
 const windscreen = {width: 1.13, height: 0.79};
+// The car's windscreen. Its drops stay until a blade or the wind takes them, large enough to see from the driver's seat.
+const CAR = {
+  width: 1.16, // m
+  height: 0.56,
+  rate: 1700, // drops a second at the hardest hit
+  still: 0.1, // share of that rate the raked glass catches with the car standing
+  radius: [0.0028, 0.0075], // m: the smallest, and how much the largest adds
+  life: [3, 6], // s: the shortest, and how much chance adds
+  delay: [0.3, 2.5], // s before a drop starts to run, likewise
+  mobility: [0.05, 1], // share of the flow it follows, likewise by size
+};
 const inverse = new T.Quaternion(),
   local = new T.Vector3(),
   gravity = new T.Vector3();
@@ -165,10 +176,10 @@ export function createGlassRain(foreground, weatherMeshes) {
         rain.material.uniforms.uVelocity.value,
         cabin || !!screen,
       );
-      const width = screen ? 1.16 : cabin ? windscreen.width : camera.aspect,
-        height = screen ? 0.56 : cabin ? windscreen.height : 1;
-      const flux = rain.visible ? Math.min(1, amount) * flow.hits : 0;
-      pending += dt * flux * (screen ? 980 : cabin ? 1210 : 255 * width);
+      const width = screen ? CAR.width : cabin ? windscreen.width : camera.aspect,
+        height = screen ? CAR.height : cabin ? windscreen.height : 1;
+      const flux = rain.visible ? Math.min(1, amount) * (flow.hits + (screen ? CAR.still : 0)) : 0;
+      pending += dt * flux * (screen ? CAR.rate : cabin ? 1210 : 255 * width);
       while (pending >= 1) {
         pending--;
         const d = pool[cursor++ % capacity],
@@ -180,6 +191,12 @@ export function createGlassRain(foreground, weatherMeshes) {
         d.life = 0.46 + Math.random() * 0.94;
         d.delay = 0.055 + Math.random() ** 2 * 0.65;
         d.mobility = 0.12 + size * 1.14;
+        if (screen) {
+          d.r = CAR.radius[0] + size * CAR.radius[1];
+          d.life = CAR.life[0] + Math.random() * CAR.life[1];
+          d.delay = CAR.delay[0] + Math.random() ** 2 * CAR.delay[1];
+          d.mobility = CAR.mobility[0] + size * CAR.mobility[1];
+        }
       }
       live = 0;
       for (const d of pool) {

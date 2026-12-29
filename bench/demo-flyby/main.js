@@ -1398,7 +1398,7 @@ async function start() {
           $('softEdges').checked,
       );
     if (rig.visible || glassRain.visible || nearWeather.some((x) => x.visible)) {
-      shower.occlude(image?.depth);
+      shower.occlude(image?.depth, !!drive);
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(foreground, !drive && cam === cockpit ? cabinCamera : camera);
