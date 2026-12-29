@@ -7,6 +7,7 @@ import {createHarbourWeather} from './shower-panel.js';
 import {harbourView} from './architecture-views.js';
 import {loadColours} from './true-colours.js';
 import {loadNetworks} from './networks.js';
+import {loadSite} from './site.js';
 import {loadGroundDetail} from './ground-detail.js';
 import {loadCover} from './cover.js';
 import {bindLandscape, landscapeViews} from './landscape-panel.js';
@@ -74,6 +75,7 @@ function say(t) {
   noticeTimer = setTimeout(() => ($('msg').style.opacity = 0), 2300);
 }
 async function start() {
+  const site = await loadSite();
   if (!place.coast) inlandMenus($, place);
   renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -94,7 +96,7 @@ async function start() {
       new URL('./assets/harbour.webp', import.meta.url).href,
     ),
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
-    loadNetworks(),
+    loadNetworks(site),
     loadGroundDetail(),
     loadEzTree(),
     loadCover(),
@@ -103,6 +105,7 @@ async function start() {
   ]);
   detail.district = colours.district = district;
   detail.cover = cover;
+  site?.plant(cover);
   detail.relief = relief;
   const budget = flightBudget();
   volume.budget = budget;

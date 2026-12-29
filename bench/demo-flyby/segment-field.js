@@ -12,6 +12,8 @@ const FAR = 1e6; // m, further than any edge the field can hold
 // Third number of a kind, for the bank of a pond: the water lies on the
 // positive side of the segment, at any distance.
 const SHORE = 2;
+// m of channel in one turn of the flow phase, FLOW_PERIOD in the bake.
+export const FLOW = 48;
 
 // GLSL function that finds the edge a point is deepest inside. names: the
 // function, its two textures and its table of kinds. period: metres in a phase.
@@ -55,10 +57,52 @@ function texture(bytes, offset, format, channels) {
   return t;
 }
 
-export async function loadField(url) {
+// Adds a short line to a field already baked, as scripts/bake-flyby-networks.py
+// strokes one: each texel within reach keeps the segment whose edge it is deepest in.
+const REACH = 14; // m, SEARCH in the bake
+export function engrave(bytes, table, points, kind) {
+  const {size, step, zero} = FIELD,
+    data = new Uint8Array(bytes),
+    entries = size * size * FIELD.segment,
+    cell = BAY / size;
+  const id = table.push(kind) - 1,
+    sample = createSampler(bytes.slice(0), table),
+    found = {};
+  let travelled = 0;
+  const best = new Map();
+  for (let n = 1; n < points.length; n++) {
+    const [[ax, az], [bx, bz]] = [points[n - 1], points[n]],
+      dx = bx - ax,
+      dz = bz - az,
+      length = Math.hypot(dx, dz);
+    if (length > REACH) throw Error('Cut an engraved line into shorter pieces');
+    const column = (x) => Math.floor((x + BAY / 2) / cell),
+      row = (z) => column(z - SOUTH);
+    for (let j = row(Math.min(az, bz) - REACH); j <= row(Math.max(az, bz) + REACH); j++)
+      for (let i = column(Math.min(ax, bx) - REACH); i <= column(Math.max(ax, bx) + REACH); i++) {
+        if (i < 0 || j < 0 || i >= size || j >= size) continue;
+        const x = (i + 0.5) * cell - BAY / 2,
+          z = (j + 0.5) * cell - BAY / 2 + SOUTH,
+          t = T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / length ** 2, 0, 1),
+          distance = Math.hypot(ax + dx * t - x, az + dz * t - z),
+          k = j * size + i,
+          edge = distance - kind[0];
+        const kept = best.get(k) ?? (sample(x, z, found) ? found.distance - found.half : Infinity);
+        if (distance > REACH || edge >= kept) continue;
+        best.set(k, edge);
+        [ax - x, az - z, bx - x, bz - z].forEach((v, c) => (data[k * FIELD.segment + c] = Math.round(v / step) + zero));
+        data[entries + k * FIELD.kind] = id;
+        data[entries + k * FIELD.kind + 1] = Math.round((travelled % FLOW) / FLOW * 256) % 256;
+      }
+    travelled += length;
+  }
+}
+
+export async function loadField(url, edit) {
   const {size} = FIELD;
   const bytes = await loadPacked(url);
   if (bytes.byteLength !== size * size * (FIELD.segment + FIELD.kind)) throw Error('Invalid segment field');
+  edit?.(bytes);
   const segments = texture(bytes, 0, T.RGBAFormat, FIELD.segment),
     entries = texture(bytes, size * size * FIELD.segment, T.RGFormat, FIELD.kind);
   return {

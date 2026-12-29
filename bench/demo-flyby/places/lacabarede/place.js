@@ -2,6 +2,7 @@
 // this file comes from Collioure's own scripts, run with PLACE=lacabarede and
 // survey.json. ../../place.js explains the fields.
 export const place = {
+  id: 'lacabarede',
   name: 'Lacabarède',
   region: 'Vallée du Thoré',
   origin: [666000, 6263000],

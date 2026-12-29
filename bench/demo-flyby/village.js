@@ -148,7 +148,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
     const x = data[i] / 4,
       z = data[i + 1] / 4,
       ground = world.heightAt(x, z);
-    if (ground < 0.5) continue;
+    if (ground < 0.5 || world.hidden?.(x, z)) continue;
     const wall = data[i + 4] / 10,
       base = Math.max(ground - 1.6, Math.min(ground + 0.3, data[i + 7] / 10));
     lots.set(

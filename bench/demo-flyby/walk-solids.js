@@ -9,7 +9,8 @@ import {GROUND, tileKey} from './walk-ground.js';
 // The drawn meshes that are met triangle for triangle.
 const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
 export function sceneSolids(scene, buildings) {
-  const soups = SOLID_MESHES.map((name) => scene.getObjectByName(name)?.geometry.attributes.position).filter(Boolean);
+  const meshes = [...SOLID_MESHES.map((name) => scene.getObjectByName(name)), ...(scene.getObjectByName('Site')?.children ?? [])];
+  const soups = meshes.filter(Boolean).map((mesh) => mesh.geometry.attributes.position);
   return createWalkSolids(buildings, soups, GROUND.cell * GROUND.cells);
 }
 

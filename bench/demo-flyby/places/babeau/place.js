@@ -2,6 +2,7 @@
 // Pardailhan. Baked by scripts/bake-place.sh from survey.json. ../../place.js
 // explains the fields.
 export const place = {
+  id: 'babeau',
   name: 'Babeau-Bouldoux',
   region: 'Saint-Chinianais',
   origin: [691000, 6261000],
@@ -17,6 +18,7 @@ export const place = {
   rivers: new URL('./rivers.gz', import.meta.url),
   trees: new URL('./trees.gz', import.meta.url),
   treeViews: new URL('../../canopy/canopy.png', import.meta.url),
+  site: '/flyby/babeau-site.glb', // private, see ../../site.js
   routes: {
     valley: [3500, 480, 3100, 0.85, 0.285],
     village: [2100, 340, 2050, 0.95, 0.38],

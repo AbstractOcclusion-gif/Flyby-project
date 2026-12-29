@@ -50,7 +50,7 @@ export function createLocalLight(renderer) {
     outcrop(geometry) {
       return caster(ground, geometry);
     },
-    attach(clip, village, landmarks) {
+    attach(clip, village, landmarks, others = []) {
       for (const ring of clip.rings.slice(0, 6)) {
         const group = new T.Group();
         ground.add(group);
@@ -58,6 +58,7 @@ export function createLocalLight(renderer) {
         rings.push({group, meshes: ring.meshes});
       }
       caster(town, landmarks.mesh.geometry);
+      for (const geometry of others) caster(town, geometry);
       lots = village.castInto(town, stone);
     },
     update(camera, water, terrain, detail) {

@@ -23,6 +23,7 @@ import {createBuildings} from './buildings.js';
 import {gradeStrip, createMarkings} from './airfield.js';
 import {createVillage} from './village.js';
 import {noGroundDetailGLSL} from './ground-detail.js';
+import {cutGLSL} from './site-view.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
 // A road cut needs cells well under a carriageway width, and enough of them
@@ -143,6 +144,7 @@ void main(){
  if(underwater&&!exposeBed)discard;`
      : ''
  }
+ ${networks?.site ? cutGLSL(networks.site) : ''}
  vec2 uv=detailUV(site.xz);
  groundRange=distance(cameraPosition,site);
  groundDx=dFdx(site.xz);
@@ -301,7 +303,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const landmarks = createLandmarks(world, shared, illumination, buildings);
   // Static meshes use the protected N06 datum. Contact and vegetation
   // follow the triangles of the new near ring, including road shoulders.
-  sunlight?.attach(clip, village, landmarks);
+  sunlight?.attach(clip, village, landmarks, extra?.casters);
   world.relief = relief;
   let revision = relief?.version;
   const utilityOptions = {powerPoles: true, overheadLines: true};

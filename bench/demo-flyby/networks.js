@@ -8,6 +8,7 @@ import {GROUND_LAYER} from './ground-detail.js';
 import {place} from './place.js';
 import {createPowerLines} from './power-lines.js';
 import {loadRivers} from './rivers.js';
+import {createSiteView, levelled} from './site-view.js';
 import {createSampler, FIELD, loadField, nearestGLSL} from './segment-field.js';
 
 export {FIELD};
@@ -50,10 +51,10 @@ vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
 
 export const createRoadSampler = (bytes) => createSampler(bytes, pack.kinds);
 
-export async function loadNetworks() {
+export async function loadNetworks(site) {
   const [field, rivers] = await Promise.all([
     loadField(new URL('./assets/networks.gz', import.meta.url)),
-    place.rivers && loadRivers(place.rivers, pack.water),
+    place.rivers && loadRivers(place.rivers, pack.water, site),
   ]);
   const sample = createRoadSampler(field.bytes);
   const paint = {value: 1};
@@ -61,6 +62,7 @@ export async function loadNetworks() {
   return {
     sample,
     rivers,
+    site,
     glsl: glsl(rivers),
     uniforms: {
       roadSegments: {value: field.segments},
@@ -80,16 +82,20 @@ export async function loadNetworks() {
     attach(scene, world, shared, lighting, buildings, near) {
       gradeRoads(world, sample);
       rivers?.attach(world);
+      site?.shape(world, levelled(site));
       const bridges = place.coast
           ? createBridges(pack.bridges, world, shared, lighting, buildings)
           : createBridges(pack.bridges, {heightAt: near}, shared, lighting, buildings, tautProfile),
         walls = createWalls(pack.walls, world, shared, lighting),
         power = pack.lines && createPowerLines(scene, pack.lines, world.heightAt, shared, lighting);
       scene.add(bridges.mesh, walls.mesh);
+      const grounds = site && createSiteView({site, scene, height: near, shared, lighting, rivers, buildings});
       return {
+        casters: grounds?.casters,
         update(camera, dt, options) {
           rivers?.update(dt);
           power?.update(camera, options);
+          grounds?.update(camera);
           bridges.update(camera, paint.value > 0);
           walls.update(camera, wallsOn);
         },
@@ -97,6 +103,7 @@ export async function loadNetworks() {
           bridges.dispose();
           walls.dispose();
           power?.dispose();
+          grounds?.dispose();
           rivers?.dispose();
           field.dispose();
         },

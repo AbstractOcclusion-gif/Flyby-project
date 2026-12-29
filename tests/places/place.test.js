@@ -16,6 +16,8 @@ import {rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
 import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
 import {bakeValleys, localMist, newClimate, updateClimate} from '../../bench/demo-flyby/valley-climate.js';
+import {createSite} from '../../bench/demo-flyby/site.js';
+import {engrave} from '../../bench/demo-flyby/segment-field.js';
 import {createHeadlights} from '../../bench/demo-flyby/headlights.js';
 import {createStreets} from '../../bench/demo-flyby/street-lights.js';
 import {PerspectiveCamera, Scene, Vector3} from 'three';
@@ -225,4 +227,35 @@ test('lamps stand beside village streets, and leave the car its headlights', () 
   assert.ok(uRigPosition.value.slice(0, uRigCount.value).some((p) => p.distanceTo(new Vector3(x, y, z)) < 3));
   beam.dispose();
   streets.dispose();
+});
+
+test('a site levels its ground, digs its pool, and its brook joins the streams', () => {
+  const pool = {x: 40, z: 60, yaw: 30, long: 6, short: 4, wall: 0.25, coping: 0.5, rim: 0.05, depth: 1.6, below: 0.25};
+  const site = createSite({pools: [pool], hide: [[0, 0, 10]], clear: [[0, 0, 5]], trees: [], hedges: [[[0, 0], [12, 0]]], streams: []});
+  const slope = {heightAt: (x) => 300 + x / 5},
+    model = {x: 0, z: 0, yaw: 0, w: 10, d: 6};
+  site.shape(slope, [
+    {...model, id: 'house', pad: {margin: 1, blend: 4, y: 299}},
+    {...model, x: 7, w: 2, d: 2, id: 'annexe', pad: {margin: 1, blend: 4, with: 'house'}},
+  ]);
+  assert.equal(slope.heightAt(5, 3), 299);
+  assert.equal(slope.heightAt(8, 0), 299);
+  assert.equal(slope.heightAt(-30, 0), 294);
+  assert.equal(slope.heightAt(40, 60), 308 + 0.05 - 1.6 - 0.3);
+  // Level up to the pool's coping, on the low side as well.
+  const a = (30 * Math.PI) / 180;
+  assert.equal(slope.heightAt(40 - 6.7 * Math.cos(a), 60 + 6.7 * Math.sin(a)), 308);
+  assert.ok(slope.hidden(3, 3) && !slope.hidden(20, 0) && slope.cleared(1, 1) && !slope.cleared(6, 0));
+  const cover = {hedges: new Map()};
+  site.plant(cover);
+  assert.equal([...cover.hedges.values()].flat().length, 2 * 11);
+
+  const table = [[0, 0, 0], [1, 1, 0]],
+    bytes = new Uint8Array(2048 * 2048 * 6).buffer,
+    out = {};
+  engrave(bytes, table, [[100, 200], [108, 206], [116, 206]], [0.5, 1, 0]);
+  const water = createSampler(bytes, table);
+  assert.ok(water(112, 206.2, out) && out.half === 0.5 && Math.abs(out.distance - 0.2) < 0.2);
+  assert.ok(water(104, 203, out) && out.distance < 0.2);
+  assert.ok(!water(300, 300, out));
 });

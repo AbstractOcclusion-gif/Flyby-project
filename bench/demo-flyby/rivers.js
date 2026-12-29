@@ -1,21 +1,20 @@
 import * as T from 'three';
 import {freshLightGLSL, freshwaterGLSL} from './water/freshwater.js';
 import {float, LUMA, PAINT} from './road-surface.js';
-import {createSampler, loadField, nearestGLSL} from './segment-field.js';
+import {createSampler, FLOW, loadField, nearestGLSL} from './segment-field.js';
 
 // Streams and ponds of an inland place, painted on the ground in the measured
 // bed. The water is Universe's (water/freshwater.js). rivers.gz holds them as
 // networks.gz holds the roads. A kind is: half width, 1 where water stands all
 // year, then 2 for the bank of a pond.
-const FLOW_PERIOD = 48, // m of channel in one turn of the phase, as in the bake
-  SOFT = 0.25, // m over which a bank blends into the ground
+const SOFT = 0.25, // m over which a bank blends into the ground
   FADE = [12, 34], // m of ground per pixel over which the streams fade
   DRY = {colour: [0.22, 0.19, 0.12], cover: 0.5}; // Universe's seasonal bed, half covered by leaves
 const names = {find: 'nearestWater', segments: 'riverSegments', entries: 'riverEntries', table: 'riverKind'};
 const glsl = (count) => `
 ${freshLightGLSL}
 ${freshwaterGLSL}
-${nearestGLSL(names, count, FLOW_PERIOD)}
+${nearestGLSL(names, count, FLOW)}
 uniform float riverTime,riversOn;
 vec3 riverSurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  vec3 kind;
@@ -29,7 +28,7 @@ vec3 riverSurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
   float shade=clamp(dot(albedo,${LUMA})/${float(PAINT.photoGrey)},${float(PAINT.shade[0])},${float(PAINT.shade[1])});
   return mix(albedo,vec3(${DRY.colour.map(float)})*shade,${float(DRY.cover)}*cover);
  }
- float turn=${float((2 * Math.PI) / FLOW_PERIOD)}*along;
+ float turn=${float((2 * Math.PI) / FLOW)}*along;
  vec3 water=kind.x>0.
   ?riverPaint(albedo,p,-edge,vec2(cos(turn),sin(turn)),riverTime,footprint,0.)
   :freshWater(albedo,p,-edge,riverTime,footprint,0.,0.);
@@ -44,8 +43,8 @@ vec3 mirrorSky(vec3 lit,vec3 p,float shade){
  return mirrored+glint*shade*flightLight.w;
 }`;
 
-export async function loadRivers(url, table) {
-  const field = await loadField(url);
+export async function loadRivers(url, table, site) {
+  const field = await loadField(url, (bytes) => site?.paint({bytes, table}));
   const sample = createSampler(field.bytes, table),
     time = {value: 0},
     on = {value: 1},

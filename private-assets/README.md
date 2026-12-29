@@ -10,3 +10,4 @@ Kept out of Git. Put them in `private-assets/flyby/`. Flyby runs without them an
 | `bob_lazar_ufo.glb` | UFO |
 | `opel-gt.glb` | Opel GT |
 | `cool_man.glb` | The walker (Cool Man) |
+| `<place>-site.glb` | A private layout inside a place, packed by `scripts/bake-site.py` |

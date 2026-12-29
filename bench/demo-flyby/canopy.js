@@ -32,6 +32,7 @@ const CARDS = 16000,
   STEP = 12, // m of travel between two selections
   TURN = 0.09, // rad of turn between two selections, well inside viewCone's margin
   ROAD_GAP = 1.5; // m from a carriageway to a trunk
+const PLANTED = [10, 2.4]; // m, height and crown radius of a tree set by hand
 const ATLAS = {side: 14, cell: 112, rim: 3}; // cells across, then pixels
 const TINT = 0.7, // weight of the photo in a crown's colour
   TINT_METRES = 10; // m of photo averaged for it
@@ -84,8 +85,14 @@ export function decodeTrees(buffer) {
         const x = x0 + u / UNIT,
           z = z0 + v / UNIT;
         if (hash2(x, z, 5) > SHARE || world.roadGap?.(x, z) < ROAD_GAP || world.inWater?.(x, z)) continue;
-        if (buildings?.surface(x, z)) continue;
+        if (world.cleared?.(x, z) || buildings?.surface(x, z)) continue;
         rows.push(u, (world.heightAt(x, z) - SINK) * UNIT, v, high, radius, tint);
+      }
+      for (const {x, z, conifer} of world.planted ?? []) {
+        const u = x - x0,
+          v = z - z0;
+        if (u < 0 || v < 0 || u >= PAGE || v >= PAGE) continue;
+        rows.push(u * UNIT, (world.heightAt(x, z) - SINK) * UNIT, v * UNIT, ...PLANTED.map((n) => n * UNIT), conifer ? -UNIT : UNIT);
       }
       return {x: x0, z: z0, records: new Float32Array(rows)};
     },
