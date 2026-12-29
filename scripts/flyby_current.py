@@ -1,10 +1,11 @@
-"""Current and foam of the wide rivers (R2), for scripts/bake-flyby-networks.py.
+"""Current and foam of the wide rivers (R2), for scripts/bake-flyby-streams.py.
 
 A river is computed in its own coordinates: rows of metres downstream, columns across
 its middle line. First that line moves to the middle of the channel seen by the LiDAR.
 Then shallow water runs over the bed until it settles, and drifting particles carry the
 foam of the fast places downstream. river-current.gz keeps one texel per metre of river:
-speed along, speed across, foam, and depth, below zero on the bank.
+speed along, speed across, foam, and depth, below zero on the bank. Rocks stand in the
+bed before the water comes, so that it runs around them (R4).
 
 The LiDAR sees the top of the water, so the depths and the discharge are assumed.
 """
@@ -33,6 +34,12 @@ BANKS = .35  # depth gained per metre from the bank
 DEEPEST = .85  # m
 SHOALS = ((14, 5, .28), (5, 2, .1))  # m along, m across, share of the depth
 RIM = .15  # m, the least height of a bank
+# The rocks.
+SPACED = 3.2  # m of river from one rock to the next
+ROCK = (.5, 1.35)  # m of radius, the small ones more common
+CROWDED = .28  # share of the half width that a rock may fill
+WEIR, SILL = .16, 1.3  # fall over run that is a weir, and m between the rocks along it
+PROUD = .25  # m of a rock above the water, for the current
 # The water.
 GRAVITY, ROUGH = 9.81, .04  # m/s2, Manning's n of a stony bed
 SUPPLY = .32  # m2/s per metre of width
@@ -211,13 +218,36 @@ def carry(along, across, wet, source, seed):
     return left
 
 
+def scatter(rng, level, half):
+    """Rocks of a river as row, metres to the left, radius. More of them stand where it falls."""
+    rocks = []
+
+    def add(row, side):
+        size = ROCK[0] + (ROCK[1] - ROCK[0]) * rng.random() ** 2
+        size = min(size, max(ROCK[0], CROWDED * half[int(row)]))
+        if all((row - r) ** 2 + (side - d) ** 2 > (size + other + .3) ** 2 for r, d, other in rocks[-12:]):
+            rocks.append((row, side, size))
+
+    row = 4.0
+    while row < len(level) - 4:
+        add(row, rng.uniform(-1, 1) * half[int(row)])
+        row += SPACED * rng.exponential()
+    drop = (level[:-2] - level[2:]) / (2 * ALONG)
+    for k in np.nonzero((drop > WEIR) & (drop >= np.roll(drop, 1)) & (drop > np.roll(drop, -1)))[0]:
+        for side in np.arange(-half[k], half[k], SILL):
+            if rng.random() < .6 and 4 < k < len(level) - 4:
+                rocks = [r for r in rocks if np.hypot(r[0] - k, r[1] - side) > 1.6] + [(k + rng.uniform(-.4, 1.2), side, rng.uniform(.5, .8))]
+    return rocks
+
+
 def run(rivers, ground):
-    """The texture, once every section has its `profile` (flyby_streams.pack)."""
+    """The texture, once every section has its `profile` (flyby_streams.pack), and the rocks: x, z, radius."""
     rng = np.random.default_rng(SEED)
     layers = 1 + max(int(s['station'] + np.hypot(*np.diff(s['line'], axis=0).T).sum()) for r in rivers for s in r) // LAYER
     total = layers * LAYER + OVERLAP
     sheet = np.zeros((total + OVERLAP, SIDE, 4))
     sheet[..., 3] = DEPTH[0]
+    placed = []
     offsets = (np.arange(SIDE) + .5 - SIDE / 2) * STEP
     for river in rivers:
         rows = []
@@ -231,7 +261,7 @@ def run(rivers, ground):
             normals = np.stack([np.interp(here, lengths, n) for n in frame(s['line']).T], axis=1)
             level, half = np.interp(here, *s['profile']), np.interp(here, lengths, s['halves'])
             for p, n, y, w in zip(points, normals, level, half):
-                rows.append((y, w, [ground(*(p + n * d)) for d in offsets]))
+                rows.append((y, w, [ground(*(p + n * d)) for d in offsets], p, n))
         level, half = np.array([r[0] for r in rows]), np.array([r[1] for r in rows])
         land = np.array([r[2] for r in rows]) - level[:, None]
         inside = half[:, None] - np.abs(offsets)[None]
@@ -243,7 +273,15 @@ def run(rivers, ground):
             bumps = gaussian_filter(rng.standard_normal(land.shape), (run_m / ALONG / 2.5, side_m / STEP / 2.5))
             depth *= 1 + share * bumps / bumps.std()
         bed = level[:, None] + np.where(inside > 0, np.minimum(land, 0) - depth, land)
-        h = np.where(inside > 0, depth * .8, 0.)
+        rocks, standing = scatter(rng, level, half), np.zeros(bed.shape, dtype=bool)
+        for row, side, size in rocks:
+            j = np.arange(max(0, int(row - size - 1)), min(len(bed), int(row + size + 2)))
+            near = np.hypot((j[:, None] + .5 - row) * ALONG, offsets[None] - side) < size
+            standing[j] |= near & (inside[j] > 0)
+            at, across = rows[int(row)][3:]
+            placed.append([round(float(v), 2) for v in (*(at + across * side), size)])
+        floor, bed = bed, np.where(standing, level[:, None] + PROUD, bed)
+        h = np.where((inside > 0) & ~standing, depth * .8, 0.)
         supply = SUPPLY * 2 * float(np.median(half))
         along, across = settle(bed, h, supply, SECONDS)
         speed, wet = np.hypot(along, across), h > THIN
@@ -258,11 +296,12 @@ def run(rivers, ground):
         # Beyond the water: how far the ground stands above the nearest water of its row.
         top = np.where(wet, surface, np.nan)
         rim = np.nan_to_num(np.nanmedian(np.where(wet.any(1)[:, None], top, 0), axis=1))
-        sheet[k] = np.dstack([along, across, foam, np.where(wet, h, rim[:, None] - bed)])
+        # The bed runs on under a rock, which the page draws as a rock.
+        sheet[k] = np.dstack([along, across, foam, np.where(wet, h, rim[:, None] - floor)])
         print(f'  river of {length:.0f} m, {2 * np.median(half):.0f} m wide, {supply:.1f} m3/s: speed',
               np.percentile(speed[wet], [50, 95]).round(2), 'm/s, depth', np.percentile(h[wet], [50, 95]).round(2),
-              f'm, foam on {100 * (foam[wet] > .3).mean():.0f}%, wet {100 * (wet & (inside > 0)).sum() / (inside > 0).sum():.0f}% of the channel')
+              f'm, foam on {100 * (foam[wet] > .3).mean():.0f}%, {len(rocks)} rocks, wet {100 * (wet & (inside > 0)).sum() / (inside > 0).sum():.0f}% of the channel')
     low = np.array([-SPEED, -SPEED, 0, DEPTH[0]])
     high = np.array([SPEED, SPEED, 1, DEPTH[1]])
     texels = np.round(np.clip((sheet - low) / (high - low), 0, 1) * 255).astype('u1')
-    return np.stack([texels[n * LAYER:(n + 1) * LAYER + 2 * OVERLAP] for n in range(layers)]).tobytes()
+    return np.stack([texels[n * LAYER:(n + 1) * LAYER + 2 * OVERLAP] for n in range(layers)]).tobytes(), placed

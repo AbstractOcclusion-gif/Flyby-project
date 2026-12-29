@@ -1,19 +1,15 @@
-"""Water level along every stream, for scripts/bake-flyby-networks.py.
+"""Water level along every stream, for scripts/bake-flyby-streams.py.
 
-The LiDAR ground under trees has false bumps, so a stream drawn on it would climb
-and lean. Here each one only runs down, and streams that meet share a level.
+The ground has false bumps under trees and real ones under roads, so a stream drawn on
+it would climb. Here each one only runs down: it cuts through a rise and stands in a
+basin before it. Streams that meet share a level.
 Where it is too steep to run, it falls in steps with nearly level pools between.
 """
-from collections import defaultdict
-
 import numpy as np
-from scipy.ndimage import median_filter
 
 STATION = 4.0  # m between two measured levels
-CUT = .7  # share of a false bump that is dug away. The rest is filled behind it.
+LEVEL = 25  # percentile of the ground kept where it climbs: more is dug through a bump than is filled before it
 SMOOTH = 3  # stations averaged
-MOVED = (-2.5, 1.0)  # m, how far the ground may be dug or filled. Beyond it, survey and map disagree.
-AROUND = 9  # stations in the median ground that this is counted from
 NARROW = 1.0  # m each side of a brook in which its lowest ground counts
 WIDE = (.7, 25)  # share of a river's half width, and the percentile of the ground there
 STEEP = .08  # fall over run from which a stream falls in steps
@@ -34,57 +30,86 @@ def along(line, lengths, s):
     return np.stack([np.interp(s, lengths, line[:, k]) for k in (0, 1)], axis=1)
 
 
-def measure(line, half, wide, ground):
-    """Ground level of the channel at each station."""
+def spots(line, half, wide):
+    """Stations of a line, and the points across it whose ground counts."""
     lengths, s = stations_of(line)
     points = along(line, lengths, s)
     run = np.gradient(points, axis=0)
     across = np.stack([-run[:, 1], run[:, 0]], axis=1) / np.maximum(np.hypot(*run.T), 1e-6)[:, None]
     reach = half * WIDE[0] if wide else NARROW
     offsets = np.linspace(-reach, reach, 2 * int(np.ceil(reach)) + 1)
-    levels = np.array([[ground(*(p + n * d)) for d in offsets] for p, n in zip(points, across)])
-    return s, np.percentile(levels, WIDE[1], axis=1) if wide else levels.min(axis=1)
+    return s, points[:, None] + across[:, None] * offsets[None, :, None]
+
+
+def descent(ground):
+    """The nearest levels that never rise. Where the ground climbs they are flat: a basin."""
+    pools = []
+    for y in ground:
+        pools.append([[y], y])
+        while len(pools) > 1 and pools[-1][1] >= pools[-2][1]:
+            last = pools.pop()
+            pools[-1][0] += last[0]
+            pools[-1][1] = np.percentile(pools[-1][0], LEVEL)
+    return np.concatenate([np.full(len(heights), level) for heights, level in pools])
+
+
+def stems(sections):
+    """Lists of sections that run on into one another, each list before those that join it."""
+    ahead = {}
+    for s in sections:
+        ahead.setdefault(s['first'], []).append(s)
+    onward = {id(s): max((o for o in ahead.get(s['last'], []) if o is not s), key=lambda o: (o['wide'], len(o['ground'])), default=None)
+              for s in sections}
+    behind = {}
+    for s in sections:
+        if onward[id(s)]:
+            behind.setdefault(id(onward[id(s)]), []).append(s)
+    # Water from above: the wider and longer branch is the stream, the other one joins it.
+    reach = {}
+
+    def upstream(s, seen=()):
+        if id(s) not in reach:
+            reach[id(s)] = len(s['ground']) + max((upstream(b, (*seen, id(s))) for b in behind.get(id(s), []) if id(b) not in seen), default=0)
+        return reach[id(s)]
+
+    left = {id(s): s for s in sections}
+    waiting = [s for s in sections if not onward[id(s)]]
+    found = []
+    while left:
+        s = waiting.pop(0) if waiting else next(iter(left.values()))
+        if id(s) not in left:
+            continue
+        stem = []
+        while s:
+            del left[id(s)]
+            stem.insert(0, s)
+            branches = sorted((b for b in behind.get(id(s), []) if id(b) in left), key=lambda b: (b['wide'], upstream(b)))
+            s = branches.pop() if branches else None
+            waiting += branches
+        found.append(stem)
+    return found
 
 
 def downhill(sections):
     """Give every section `level`: its stations' heights, never rising towards the mouth."""
-    into, out = defaultdict(list), defaultdict(list)
-    for k, s in enumerate(sections):
-        out[s['first']].append(k)
-        into[s['last']].append(k)
-    # Sources first. What a loop leaves over is taken in the order of the survey.
-    waiting = {n: len(into[n]) for n in {*into, *out}}
-    ready, order, done = [n for n, count in waiting.items() if not count], [], set()
-    while len(done) < len(sections):
-        if not ready:
-            ready = [next(s['first'] for k, s in enumerate(sections) if k not in done)]
-        for k in out[ready.pop()]:
-            if k in done:
-                continue
-            done.add(k)
-            order.append(k)
-            end = sections[k]['last']
-            waiting[end] -= 1
-            if waiting[end] == 0:
-                ready.append(end)
-    low, high = {}, {}
-    for k in order:
-        s = sections[k]
-        s['low'] = np.minimum.accumulate(np.minimum(s['ground'], low.get(s['first'], np.inf)))
-        low[s['last']] = min(low.get(s['last'], np.inf), s['low'][-1])
-    for k in reversed(order):
-        s = sections[k]
-        s['high'] = np.maximum.accumulate(np.maximum(s['ground'], high.get(s['last'], -np.inf))[::-1])[::-1]
-        high[s['first']] = max(high.get(s['first'], -np.inf), s['high'][0])
-    for s in sections:
-        level = CUT * s['low'] + (1 - CUT) * s['high']
-        if not s.get('wide'):  # a river keeps its weirs sharp
-            level = np.convolve(np.pad(level, SMOOTH // 2, mode='edge'), np.ones(SMOOTH) / SMOOTH, mode='valid')
-        ends = [CUT * low.get(s[e], v) + (1 - CUT) * high.get(s[e], v) for e, v in (('first', level[0]), ('last', level[-1]))]
-        level[0], level[-1] = ends
-        level = np.minimum.accumulate(np.maximum(level, ends[1]))
-        usual = median_filter(s['ground'], AROUND, mode='nearest')
-        s['level'] = np.clip(level, usual + MOVED[0], usual + MOVED[1])
+    nodes = {}
+    for stem in stems(sections):
+        ground = np.concatenate([s['ground'][:-1] for s in stem] + [stem[-1]['ground'][-1:]])
+        level = descent(ground)
+        level = np.convolve(np.pad(level, SMOOTH // 2, mode='edge'), np.ones(SMOOTH) / SMOOTH, mode='valid')
+        # It leaves the stream it comes from, and ends at the level of the one it joins.
+        level = np.minimum(level, nodes.get(stem[0]['first'], np.inf))
+        mouth = nodes.get(stem[-1]['last'])
+        if mouth is not None:
+            level = np.maximum(level, min(mouth, level[0]))
+            level[-1] = min(mouth, level[-1])
+        start = 0
+        for s in stem:
+            end = start + len(s['ground'])
+            s['level'] = level[start:end]
+            start = end - 1
+            nodes.setdefault(s['first'], s['level'][0])
+            nodes.setdefault(s['last'], s['level'][-1])
 
 
 def stepped(s, level):
@@ -106,10 +131,22 @@ def stepped(s, level):
     return np.array(at), np.array(heights)
 
 
-def pack(sections, ground):
-    """The pieces of every stream as 16-bit numbers, RECORD to each."""
+def pack(sections, ground, drawn):
+    """The pieces of every stream as 16-bit numbers, RECORD to each.
+    ground(x, z): the LiDAR. drawn(points): the finished ground of the page, which small streams are cut into."""
+    small, asked = [], []
     for s in sections:
-        s['stations'], s['ground'] = measure(s['line'], s['half'], s['wide'], ground)
+        s['stations'], points = spots(s['line'], s['half'], s['wide'])
+        if s['wide']:
+            s['ground'] = np.percentile([[ground(*p) for p in row] for row in points], WIDE[1], axis=1)
+        else:
+            small.append((s, points.shape[:2]))
+            asked.append(points.reshape(-1, 2))
+    heights, start = drawn(np.concatenate(asked)), 0
+    for s, shape in small:
+        end = start + shape[0] * shape[1]
+        s['ground'] = heights[start:end].reshape(shape).min(axis=1)
+        start = end
     downhill(sections)
     rows, falls = [], 0
     for s in sections:
@@ -126,9 +163,8 @@ def pack(sections, ground):
     if np.abs(rows).max() >= 2**15:
         raise ValueError('A stream lies too far or too high for 16 bits')
     moved = np.concatenate([s['level'] - s['ground'] for s in sections])
-    climbs = np.concatenate([np.diff(s['level']) > .05 for s in sections]).mean()
-    print(len(rows), 'pieces of stream,', falls, 'falls, ground moved', np.percentile(moved, [1, 50, 99]).round(1), 'm,',
-          f'still climbing {100 * climbs:.1f}%')
+    assert all((np.diff(s['level']) <= 1e-9).all() for s in sections)
+    print(len(rows), 'pieces of stream,', falls, 'falls, ground moved', np.percentile(moved, [1, 50, 99]).round(1), 'm')
     return rows.astype('<i2').tobytes()
 
 
@@ -138,9 +174,10 @@ if __name__ == '__main__':  # self-check
         at, y = stepped(s, 100 - slope * s)
         assert (np.diff(y) <= 0).all() and (np.diff(at) > 0).all() and (y <= 100 - slope * at + 1e-6).all()
         assert (len(at) > len(s)) == (slope > STEEP)
-    join = [dict(first=0, last=1, ground=np.array([9., 11, 7])), dict(first=2, last=1, ground=np.array([8., 6, 6.5])),
-            dict(first=1, last=3, ground=np.array([7., 5, 6, 4]))]
-    downhill(join)
-    assert all((np.diff(j['level']) <= 1e-9).all() for j in join)
-    assert join[0]['level'][-1] == join[1]['level'][-1] == join[2]['level'][0]
+    assert list(descent([5., 3, 4, 4, 2])) == [5, *[descent([3., 4, 4])[0]] * 3, 2]
+    joined = [dict(first=0, last=1, wide=False, ground=np.array([9., 11, 7])), dict(first=2, last=1, wide=False, ground=np.array([8., 6])),
+              dict(first=1, last=3, wide=False, ground=np.array([7., 5, 6, 4]))]
+    downhill(joined)
+    assert all((np.diff(j['level']) <= 1e-9).all() for j in joined)
+    assert joined[0]['level'][-1] == joined[1]['level'][-1] == joined[2]['level'][0]
     print('ok')

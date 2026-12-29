@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {freshLightGLSL, freshwaterGLSL} from './water/freshwater.js';
 import {float, LUMA, PAINT} from './road-surface.js';
-import {BED, CURRENT, streamBedGLSL} from './stream-bed.js';
+import {BED, CURRENT, RIVER, streamBedGLSL} from './stream-bed.js';
 import {loadPacked} from './coast.js';
 import {configureTexture} from '../../src/core/data-texture.js';
 import {createSampler, FLOW, loadField, nearestGLSL} from './segment-field.js';
@@ -70,16 +70,34 @@ export function decodeCurrent(buffer) {
   return current;
 }
 
+// Depth of a wide river at a point, as the shader reads it, or NaN.
+function createGauge(sample, {data, width, height}) {
+  const at = {};
+  const texel = (layer, row, column) => data[4 * ((layer * height + row) * width + column) + 3] / 255;
+  return (x, z) => {
+    if (!sample(x, z, at) || at.half < BED.widest || !at.level || Math.abs(at.side) > CURRENT.across / 2 - RIVER.rim) return NaN;
+    const layer = Math.floor(at.station / CURRENT.layer),
+      row = at.station - layer * CURRENT.layer + CURRENT.overlap - 0.5,
+      column = (at.side / CURRENT.across + 0.5) * width - 0.5,
+      j = Math.floor(row),
+      i = Math.floor(column);
+    const near = T.MathUtils.lerp(texel(layer, j, i), texel(layer, j, i + 1), column - i),
+      far = T.MathUtils.lerp(texel(layer, j + 1, i), texel(layer, j + 1, i + 1), column - i);
+    return T.MathUtils.lerp(...CURRENT.depth, T.MathUtils.lerp(near, far, row - j));
+  };
+}
+
 export async function loadRivers({rivers: url, current: currentUrl}, table, site) {
   const [field, current] = await Promise.all([
     loadField(url, (bytes) => site?.paint({bytes, table}), true),
     loadPacked(currentUrl).then(decodeCurrent),
   ]);
-  const sample = createSampler(field.bytes, table),
+  const sample = createSampler(field.bytes, table, true),
     time = {value: 0},
     on = {value: 1},
     stony = {value: true},
     flowing = {value: true},
+    lift = {value: 1},
     found = {};
   return {
     glsl,
@@ -93,6 +111,19 @@ export async function loadRivers({rivers: url, current: currentUrl}, table, site
       stonyStreams: stony,
       flowingRivers: flowing,
       riverCurrent: {value: current},
+      riverLift: lift,
+    },
+    sample,
+    depthAt: createGauge(sample, current.image),
+    // Whether the water near the camera has its own surface (river-surface.js).
+    get lifted() {
+      return on.value > 0 && flowing.value && lift.value > 0;
+    },
+    set lifted(state) {
+      lift.value = state ? 1 : 0;
+    },
+    get enabled() {
+      return on.value > 0;
     },
     set enabled(state) {
       on.value = state ? 1 : 0;

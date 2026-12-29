@@ -153,7 +153,9 @@ function withTurns(packed, cells) {
 // beside roads. sample(x, z, out) writes the road whose edge the point is
 // deepest inside, with the nearest point of its centreline, and returns
 // false when no centreline is within the field's reach. It allocates nothing.
-export function createSampler(bytes, table) {
+// turns: for streams, whose file counts whole periods. out then also gets the metres
+// travelled, `station`, and those to the left of the line, `side`.
+export function createSampler(bytes, table, turns = false) {
   const {size, step, zero} = FIELD;
   const data = new Uint8Array(bytes),
     kinds = size * size * FIELD.segment;
@@ -188,6 +190,11 @@ export function createSampler(bytes, table) {
       out.rail = kind[2] === 1;
       out.x = px;
       out.z = pz;
+      if (turns) {
+        const length = Math.hypot(dx, dz);
+        out.station = (data[kinds + size * size * FIELD.kind + j * size + i] + data[kinds + (j * size + i) * FIELD.kind + 1] / 256) * FLOW + t * length;
+        out.side = (dx * (z - az) - dz * (x - ax)) / Math.max(length, 1e-3);
+      }
     }
     return edge < Infinity;
   };

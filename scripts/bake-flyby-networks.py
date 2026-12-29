@@ -5,10 +5,8 @@ WFS replies are cached there. Two derived assets ship: networks.gz, the
 nearest centreline segment for every texel of the bay, which the terrain
 shader measures exactly, and networks.json, the surface kinds, the
 elevated spans and the walls and quays that become geometry.
-Inland, rivers.gz is a second field of the same layout for streams and ponds,
-stream-beds.gz the level of their water (flyby_streams.py),
-river-current.gz how the wide ones flow (flyby_current.py),
-and networks.json also carries their kinds and the high-voltage lines.
+Inland, networks.json also carries the high-voltage lines, and bake-flyby-streams.py
+adds the streams to it.
 """
 from pathlib import Path
 from urllib.parse import urlencode
@@ -56,15 +54,9 @@ TRACK_HALF = 2.3  # m of ballast on each side of one track's axis
 # wall's axis and its altitude the top of the wall.
 WALLS = {'Mur de soutènement': 'retaining', 'Mur': 'wall', 'Mur anti-bruit': 'wall', 'Quai': 'quay', 'Ruines': 'ruin'}
 WALL_POINT_GAP = 1.0  # m, closer vertices are dropped
-# Streams. IGN draws the banks of a river from about 5 m wide. The rest only has a class.
-STREAM_HALF = 1.0  # m, middle of the class from 0 to 5 m, narrowed as most are brooks
-RIVER_HALF = (2.0, 8.0)  # m, limits of a width measured between the banks
-WIDE = 'Entre 5 et 15 m'
-FLOW_PERIOD = 48.0  # m of channel in one turn of the flow phase, PHASE_METRES in freshwater.js
 SHORE = 2  # flag of a pond's bank, whose water lies on one side of the segment
-STATION = 4.0  # m between the points moved to the bottom of the LiDAR channel
-CHANNEL = 5  # m searched on either side for that bottom
-SETTLE = 5  # stations averaged, so that one low pixel does not bend a stream
+STATION = 4.0  # m between two points of a line that is moved
+SETTLE = 5  # stations averaged, so that one odd value does not bend a line
 # Streets. The survey can draw one several metres off, against or under the houses.
 FACADE = 0.6  # m kept between a carriageway and a house, where the street has room
 LOOK = 9.0  # m searched on either side for a house
@@ -342,91 +334,6 @@ class Streets:
         return dense
 
 
-def settle(line, ground):
-    """Move a mapped brook sideways to the bottom of its channel. Its ends stay joined."""
-    lengths = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
-    stations = np.linspace(0, lengths[-1], max(2, int(lengths[-1] / STATION) + 1))
-    line = np.stack([np.interp(stations, lengths, line[:, k]) for k in (0, 1)], axis=1)
-    along = np.gradient(line, axis=0)
-    across = np.stack([-along[:, 1], along[:, 0]], axis=1) / np.maximum(np.hypot(*along.T), 1e-6)[:, None]
-    steps = np.arange(-CHANNEL, CHANNEL + 1)
-    heights = np.array([[ground.at(*(p + n * s)) for s in steps] for p, n in zip(line, across)])
-    if np.isnan(heights).any():
-        return line
-    shift = steps[np.argmin(heights + 0.01 * np.abs(steps), axis=1)].astype(float)
-    shift = np.convolve(np.pad(shift, SETTLE // 2, mode='edge'), np.ones(SETTLE) / SETTLE, mode='valid')
-    shift[[0, -1]] = 0
-    return line + across * shift[:, None]
-
-
-def rivers():
-    import flyby_current
-    import flyby_streams
-    from shapely.geometry import Point, Polygon
-    field, ground = Field(FLOW_PERIOD), Ground()
-    ponds, beds = [], []
-    for feature in layer('surface_hydrographique'):
-        p = feature['properties']
-        for part in feature['geometry']['coordinates']:
-            ring = np.array([[c[0] - ORIGIN_X, ORIGIN_Y - c[1]] for c in part[0][:-1]])
-            if p['nature'] == 'Ecoulement naturel':
-                beds.append(Polygon(ring))
-            else:
-                ponds.append((np.array(spaced(ring, WALL_POINT_GAP)), p['persistance'] == 'Permanent'))
-    sections = []
-    for feature in layer('troncon_hydrographique'):
-        p = feature['properties']
-        if level_of(p) != 0 or p['nature'] == 'Retenue':
-            continue  # in a pipe, on a bridge, or the axis of a pond
-        for line in lines(feature):
-            line = line[:, :2]
-            wide = p['classe_de_largeur'] == WIDE
-            first, last = (tuple(np.round(line[k], 1)) for k in (0, -1))
-            sections.append(dict(line=line if wide else settle(line, ground), wide=wide, first=first, last=last,
-                                 wet=p['persistance'] == 'Permanent'))
-    for s in sections:
-        s['half'] = STREAM_HALF
-        if s['wide']:
-            middles = [Point(p) for p in (s['line'][:-1] + s['line'][1:]) / 2]
-            banks = [max((bed.exterior.distance(m) for bed in beds if bed.contains(m)), default=0) for m in middles]
-            s['half'] = float(np.clip(np.median(banks), *RIVER_HALF))
-    channels = flyby_current.prepare(sections, ground.at, STREAM_HALF)
-    # The flow phase counts back from the mouth, so that it runs on through every junction.
-    # A wide river counts its own metres instead, from its place in the texture of the current.
-    onward = {s['first']: s for s in sections}
-    for s in sections:
-        s['length'] = float(np.hypot(*np.diff(s['line'], axis=0).T).sum())
-
-    def to_mouth(s):
-        total, seen = 0.0, set()
-        while s and s['first'] not in seen:
-            seen.add(s['first'])
-            total += s['length']
-            s = onward.get(s['last'])
-        return total
-
-    widths = []
-    for s in sections:
-        travelled = s['station'] if s['wide'] else -to_mouth(s)
-        for k, (a, b) in enumerate(zip(s['line'][:-1], s['line'][1:])):
-            half = STREAM_HALF
-            if s['wide']:
-                half = round(float(s['halves'][k] + s['halves'][k + 1])) / 2
-                widths.append(2 * half)
-            field.stroke(a, b, half, int(s['wet']), 0, travelled)
-            travelled += float(np.hypot(*(b - a)))
-    for ring, wet in ponds:
-        if len(ring) > 2:
-            field.shore(ring, int(wet))
-    print(len(sections), 'stream sections,', len(ponds), 'ponds, river width', np.percentile(widths, [10, 50, 90]),
-          f'm, water on {100 * (field.edge < 0).mean():.2f}% of the bay')
-    (ASSETS / 'stream-beds.gz').write_bytes(gzip.compress(flyby_streams.pack(sections, ground.anywhere), 9, mtime=0))
-    (ASSETS / 'river-current.gz').write_bytes(
-        gzip.compress(flyby_current.run(channels, ground.anywhere), 9, mtime=0))
-    (ASSETS / 'rivers.gz').write_bytes(gzip.compress(field.bytes(turns=True), 9, mtime=0))
-    return [[0, 0, 0]] + [list(k) for k in field.kinds[1:]]
-
-
 def power_lines():
     pylons = [(*next(lines(dict(geometry=dict(type='LineString', coordinates=[f['geometry']['coordinates']]))))[0, :2],
                f['properties'].get('hauteur') or 0) for f in layer('pylone')]
@@ -531,8 +438,9 @@ def main():
     (ASSETS / 'networks.gz').write_bytes(gzip.compress(field.bytes(), 9, mtime=0))
     pack = dict(kinds=[[0, 0, 0]] + [list(k) for k in field.kinds[1:]], bridges=bridges, walls=walls)
     if not place.COAST:
-        pack.update(bridges=joined(bridges), water=rivers(), lines=power_lines())
+        pack.update(bridges=joined(bridges), lines=power_lines())
     (ASSETS / 'networks.json').write_text(json.dumps(pack, separators=(',', ':')) + '\n')
 
 
-main()
+if __name__ == '__main__':
+    main()

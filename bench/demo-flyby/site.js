@@ -82,6 +82,12 @@ export function createSite(layout) {
         }
         return y;
       };
+      // m outside the nearest model that stands on its pad, or the coping of a pool.
+      world.builtGap = (x, z) =>
+        Math.min(
+          ...pads.map((p) => within(p, p.w / 2, p.d / 2, x, z)),
+          ...pools.map((p) => within(p, p.long + p.wall + p.coping, p.short + p.wall + p.coping, x, z)),
+        );
       world.hidden = near(layout.hide);
       world.cleared = near(layout.clear);
       world.planted = layout.trees;

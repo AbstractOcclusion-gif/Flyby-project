@@ -9,11 +9,16 @@ import {place} from './place.js';
 import {createPowerLines} from './power-lines.js';
 import {loadRivers} from './rivers.js';
 import {loadPacked} from './coast.js';
+import {configureTexture} from '../../src/core/data-texture.js';
+import {createCascades, findFalls} from './cascades.js';
+import {createRiverRocks} from './river-rocks.js';
+import {createRiverSurface} from './river-surface.js';
 import {carveStreams, createStreamBeds, runDown} from './stream-beds.js';
 import {createSiteView, levelled} from './site-view.js';
 import {createSampler, FIELD, loadField, nearestGLSL} from './segment-field.js';
 
 export {FIELD};
+const NEAR = 1.5; // m, the cell of the ground drawn close to the camera
 const VISIBLE = 0.003; // coverage below which the photo is left untouched
 // surveySurface is the terrain shader's own hook, called with the lit
 // photo albedo, the world position, the bay UV and metres per pixel. It
@@ -51,17 +56,24 @@ vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  return mix(albedo,road,cover);
 }`;
 
+async function loadSkin(url) {
+  const skin = await new T.TextureLoader().loadAsync(url.href ?? url);
+  return configureTexture(skin, {wrap: T.RepeatWrapping, filter: 'mipmap', colorSpace: T.SRGBColorSpace});
+}
+
 export const createRoadSampler = (bytes) => createSampler(bytes, pack.kinds);
 
 export async function loadNetworks(site) {
-  const [field, rivers, beds] = await Promise.all([
+  const [field, rivers, beds, skin] = await Promise.all([
     loadField(new URL('./assets/networks.gz', import.meta.url)),
     place.rivers && loadRivers(place, pack.water, site),
     place.beds && loadPacked(place.beds),
+    place.rivers && loadSkin(new URL('./assets/river-rock.webp', import.meta.url)),
   ]);
   const sample = createRoadSampler(field.bytes);
   const paint = {value: 1};
-  let wallsOn = true;
+  let wallsOn = true,
+    rocksOn = true;
   return {
     sample,
     rivers,
@@ -80,16 +92,36 @@ export async function loadNetworks(site) {
     set walls(on) {
       wallsOn = on;
     },
+    set rocks(on) {
+      rocksOn = on;
+    },
     // Called by the terrain once its world, fog and lighting exist.
     // near(x, z): height of the ground as it is drawn close to the camera.
-    attach(scene, world, shared, lighting, buildings, near) {
+    // surfaces: the uniform with the ripples (ground-materials.js).
+    attach(scene, world, shared, lighting, buildings, near, surfaces) {
       gradeRoads(world, sample);
-      if (beds) {
-        const drawn = site?.streams.map((s) => ({...s, levels: runDown(s.points, world.heightAt)}));
-        carveStreams(world, createStreamBeds(beds, drawn));
-      }
-      rivers?.attach(world);
       site?.shape(world, levelled(site));
+      let streams = [];
+      if (beds) {
+        const drawn = site?.streams.map((s) => ({...s, levels: runDown(s.points, (x, z) => world.heightAt(x, z, NEAR))}));
+        const bed = createStreamBeds(beds, drawn),
+          levelAt = carveStreams(world, bed, rivers.depthAt),
+          falls = findFalls(bed.pieces);
+        rivers.attach(world);
+        const at = {};
+        streams = [
+          createRiverSurface({scene, pieces: bed.pieces, levelAt, canopy: world.canopy, rivers, surfaces, shared, lighting}),
+          createRiverRocks({
+            scene, rocks: pack.rocks, falls, levelAt, skin, shared, lighting,
+            free: (x, z, size) => Math.min(world.roadGap(x, z), world.builtGap?.(x, z) ?? Infinity) > size,
+          }),
+          createCascades({
+            scene, falls, levelAt, lighting,
+            uniforms: {...shared, riverTime: rivers.uniforms.riverTime, groundSurfaces: surfaces},
+            wet: (x, z) => rivers.sample(x, z, at) && at.level > 0 && world.roadGap(x, z) > 0,
+          }),
+        ];
+      }
       const bridges = place.coast
           ? createBridges(pack.bridges, world, shared, lighting, buildings)
           : createBridges(pack.bridges, {heightAt: near}, shared, lighting, buildings, tautProfile),
@@ -101,6 +133,8 @@ export async function loadNetworks(site) {
         casters: grounds?.casters,
         update(camera, dt, options) {
           rivers?.update(dt);
+          if (streams.length) streams[1].group.visible = streams[2].mesh.visible = rocksOn && rivers.enabled;
+          for (const part of streams) part.update(camera);
           power?.update(camera, options);
           grounds?.update(camera);
           bridges.update(camera, paint.value > 0);
@@ -111,6 +145,7 @@ export async function loadNetworks(site) {
           walls.dispose();
           power?.dispose();
           grounds?.dispose();
+          for (const part of streams) part.dispose();
           rivers?.dispose();
           field.dispose();
         },

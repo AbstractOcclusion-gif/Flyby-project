@@ -269,7 +269,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const streets = createStreets(scene, {shared, illumination, heightAt: ground}, detail?.relief);
   const buildings = landing ? createBuildings() : null;
   if (!place.coast) world.relief = detail?.relief; // the bridges land on it
-  const extra = networks?.attach(scene, world, shared, illumination, buildings, ground);
+  const extra = networks?.attach(scene, world, shared, illumination, buildings, ground, detail?.uniforms.groundSurfaces);
   seabed.attach(world);
   const {carvedBed, exposeBed} = seabed.uniforms;
   let previousBed = carvedBed.value;

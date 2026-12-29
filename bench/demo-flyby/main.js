@@ -174,6 +174,12 @@ async function start() {
   $('currentCheck').onchange = () => {
     networks.rivers.flowing = $('currentCheck').checked;
   };
+  $('surfaceCheck').onchange = () => {
+    networks.rivers.lifted = $('surfaceCheck').checked;
+  };
+  $('rockCheck').onchange = () => {
+    networks.rocks = $('rockCheck').checked;
+  };
   $('wallCheck').onchange = () => {
     networks.walls = $('wallCheck').checked;
   };

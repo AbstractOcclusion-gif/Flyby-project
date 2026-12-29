@@ -11,7 +11,7 @@ export const BED = {
   relief: 0.3, // m between the lowest gravel and the top of the tallest stone, TOP there
   ripple: 1.6, // m, RIPPLE there
 };
-const LOOK = {
+export const LOOK = {
   meander: [0.45, 0.8], // waves per metre and metres by which the width varies
   ragged: [1.7, 0.3], // the same for the bank's own edge
   bank: 0.7, // m of stones beyond the water
@@ -50,20 +50,18 @@ export const CURRENT = {
   speed: 4, // m/s, the range is that far either way
   depth: [-0.5, 1.5], // m, the range of the water's depth, below 0 on the bank
 };
-const RIVER = {
+export const RIVER = {
   rim: 0.5, // m short of the texture's edge
   shore: [0.1, 0.3], // m above the water up to which stones cover the bank, and more under tall ones
   soft: [0.15, 0.3], // m over which they give way to the ground, and its growth with the pixel
   rapid: [0.7, 2.4], // m/s from smooth to rough water
-  foam: 0.9, // share of the foam that is drawn at its whitest
+  foam: 0.64, // share of the foam that is drawn at its whitest
   broad: [0.23, 0.8, 0.5], // scale of the wide waves, their slope, and their hold on the foam
+  lifted: [44, 58], // m from the camera over which the paint takes over from the water's own surface
 };
 
-// leaves: the linear colour of a dry bed's litter.
-export const streamBedGLSL = (leaves) => `
-vec4 bedAt(vec2 p){
- return surfaceSample(${STREAM_LAYER.bed},p/${float(BED.tile)},groundDx/${float(BED.tile)},groundDy/${float(BED.tile)});
-}
+// Ripples and foam lace drifting with the water. Needs surfaceSample and the derivatives groundDx, groundDy.
+export const rippleGLSL = `
 vec4 rippleAt(vec2 p){
  return surfaceSample(${STREAM_LAYER.water},p/${float(BED.ripple)},groundDx/${float(BED.ripple)},groundDy/${float(BED.ripple)});
 }
@@ -72,6 +70,31 @@ vec4 drifting(vec2 p,vec2 velocity,float t){
  float a=fract(t/${float(CYCLE)}),b=fract(t/${float(CYCLE)}+.5);
  return mix(rippleAt(p-velocity*(a-.5)*${float(CYCLE)}),rippleAt(p.yx-velocity.yx*(b-.5)*${float(CYCLE)}).yxzw,abs(2.*a-1.));
 }
+// Wide waves under the ripples, so that no tile shows across a river.
+vec4 riverRipple(vec2 p,vec2 velocity,float t){
+ vec4 ripple=drifting(p,velocity,t),broad=drifting(p*${float(RIVER.broad[0])}+.37,velocity*${float(RIVER.broad[0])},t);
+ ripple.xy+=(broad.xy-.5)*${float(RIVER.broad[1])};
+ ripple.z=clamp(ripple.z+(broad.z-.5)*${float(RIVER.broad[2])},0.,1.);
+ return ripple;
+}`;
+// The current at a place of a river: m/s along and across, foam, and depth in m.
+export const currentGLSL = `
+uniform highp sampler2DArray riverCurrent;
+vec4 currentAt(float station,float side,float footprint){
+ float layer=floor(station/${float(CURRENT.layer)});
+ vec2 uv=vec2(side/${float(CURRENT.across)}+.5,(station-layer*${float(CURRENT.layer)}+${float(CURRENT.overlap)})/${float(CURRENT.rows)});
+ vec4 here=textureLod(riverCurrent,vec3(uv,layer),max(0.,log2(footprint/${float(CURRENT.across / CURRENT.side)})));
+ return vec4((here.rg*2.-1.)*${float(CURRENT.speed)},here.b,mix(${range(CURRENT.depth)},here.a));
+}`;
+
+// leaves: the linear colour of a dry bed's litter.
+export const streamBedGLSL = (leaves) => `
+// How much of the water is drawn by river-surface.js above this ground: its foam, its waves and its light.
+float waterLifted=0.;
+vec4 bedAt(vec2 p){
+ return surfaceSample(${STREAM_LAYER.bed},p/${float(BED.tile)},groundDx/${float(BED.tile)},groundDy/${float(BED.tile)});
+}
+${rippleGLSL}
 // Water up to a level over the bed, both as shares of its relief. churn: foam the water brings along.
 vec3 streamWater(vec3 ground,vec2 p,vec4 stone,float level,vec2 velocity,float rapid,float churn,vec4 ripple,float cover,float shade,float bright,float footprint){
  vec2 bump=stone.xy*2.-1.;
@@ -89,10 +112,10 @@ vec3 streamWater(vec3 ground,vec2 p,vec4 stone,float level,vec2 velocity,float r
  float touching=1.-smoothstep(0.,${float(LOOK.collar[0])},over);
  churn+=upstream*mix(${range(LOOK.wake.slice(1))},rapid)+touching*${float(LOOK.collar[1])}*rapid;
  churn=min(churn,.95);
- float lace=mix(smoothstep(1.-churn,1.15-churn,ripple.z),churn*.6,smoothstep(${range(LOOK.fine)},footprint))*wet;
+ float lace=mix(smoothstep(1.-churn,1.15-churn,ripple.z),churn*.6,smoothstep(${range(LOOK.fine)},footprint))*wet*(1.-waterLifted);
  colour=mix(colour,vec3(${range(LOOK.foam)}),lace);
- groundBump=mix(groundBump,bump*mix(1.,.5,wet)+tilt*wet,cover);
- fresh=vec3(cover*wet*(1.-lace),0.,mix(${range(LOOK.rough)},rapid));
+ groundBump=mix(groundBump,bump*mix(1.,.5,wet)+tilt*wet*(1.-waterLifted),cover);
+ fresh=vec3(cover*wet*(1.-lace)*(1.-waterLifted),0.,mix(${range(LOOK.rough)},rapid));
  waterTilt=slope.xz/max(.3,slope.y)+tilt;
  waterShelter=mix(${float(LOOK.shelter[2])},1.,smoothstep(${range(LOOK.shelter.slice(0, 2))},bright));
  return mix(ground,colour*shade,cover);
@@ -124,24 +147,20 @@ vec3 stonyStream(vec3 ground,vec2 p,vec3 kind,float edge,vec2 heading,float t,fl
  return streamWater(ground,p,stone,level,flow*mix(${range(LOOK.speed)},rapid),rapid,${float(LOOK.churn)}*rapid,drifting(p,flow*mix(${range(LOOK.speed)},rapid),t),cover,shade,bright,footprint);
 }
 // A wide river. station and side: metres along it and to the left of its middle line.
-uniform highp sampler2DArray riverCurrent;
+${currentGLSL}
+uniform float riverLift;
 vec3 currentRiver(vec3 ground,vec2 p,float station,float side,vec2 heading,float t,float footprint,float fade){
  if(abs(side)>${float(CURRENT.across / 2 - RIVER.rim)})return ground;
- float layer=floor(station/${float(CURRENT.layer)});
- vec2 uv=vec2(side/${float(CURRENT.across)}+.5,(station-layer*${float(CURRENT.layer)}+${float(CURRENT.overlap)})/${float(CURRENT.rows)});
- vec4 here=textureLod(riverCurrent,vec3(uv,layer),max(0.,log2(footprint/${float(CURRENT.across / CURRENT.side)})));
- float depth=mix(${range(CURRENT.depth)},here.a);
+ vec4 here=currentAt(station,side,footprint);
+ float depth=here.a;
  vec4 stone=bedAt(p);
  float cover=smoothstep(0.,1.,(depth+${float(RIVER.shore[0])}+${float(RIVER.shore[1])}*stone.w)/(${float(RIVER.soft[0])}+${float(RIVER.soft[1])}*footprint))*fade;
  if(cover<.003)return ground;
  vec2 flow=heading/max(length(heading),1e-3);
- vec2 speed=(here.rg*2.-1.)*${float(CURRENT.speed)};
- vec2 velocity=flow*speed.x+vec2(-flow.y,flow.x)*speed.y;
- float rapid=smoothstep(${range(RIVER.rapid)},length(speed));
- // Wide waves under the ripples, so that no tile shows across the river.
- vec4 ripple=drifting(p,velocity,t),broad=drifting(p*${float(RIVER.broad[0])}+.37,velocity*${float(RIVER.broad[0])},t);
- ripple.xy+=(broad.xy-.5)*${float(RIVER.broad[1])};
- ripple.z=clamp(ripple.z+(broad.z-.5)*${float(RIVER.broad[2])},0.,1.);
+ vec2 velocity=flow*here.x+vec2(-flow.y,flow.x)*here.y;
+ float rapid=smoothstep(${range(RIVER.rapid)},length(here.xy));
+ vec4 ripple=riverRipple(p,velocity,t);
+ waterLifted=riverLift*(1.-smoothstep(${range(RIVER.lifted)},groundRange));
  float bright=dot(ground,${LUMA});
  float shade=mix(1.,clamp(bright/${float(PAINT.photoGrey)},${range(PAINT.shade)}),${float(LOOK.photo)});
  return streamWater(ground,p,stone,depth/${float(BED.relief)},velocity,rapid,here.b*${float(RIVER.foam)},ripple,cover,shade,bright,footprint);

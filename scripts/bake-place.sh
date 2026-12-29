@@ -20,7 +20,7 @@ for file in landmarks.json insets.json insets.webp rows.json lone-plants.gz bare
   [ -f "$data/$file" ] || cp "$repo/bench/demo-flyby/places/lacabarede/$file" "$data/"
 done
 steps=("$@")
-[ ${#steps[@]} -gt 0 ] || steps=(terrain ground networks utilities buildings cover relief materials trees colours streets glow)
+[ ${#steps[@]} -gt 0 ] || steps=(terrain ground networks utilities buildings cover relief streams materials trees colours streets glow)
 for step in "${steps[@]}"; do
   echo "== $step $(date +%T)"
   case $step in

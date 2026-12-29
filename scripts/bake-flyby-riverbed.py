@@ -1,7 +1,7 @@
 """Bake the bed of small streams (R1): stones on gravel, and the ripples and foam over them.
 
 Usage: python3 scripts/bake-flyby-riverbed.py <folder of mossy_rock, a CC0 Poly Haven set from ThreeJsLibrairies>
-Writes riverbed.webp (colour) and riverbed.gz, two slices for ground-materials.js:
+Writes river-rock.webp, the skin of standing rocks, riverbed.webp (colour) and riverbed.gz, two slices for ground-materials.js:
 the bed (normal XY, damp shade, height) and the water (slope XY, foam lace, height).
 The tile repeats every TILE metres. Every place shares it.
 """
@@ -34,6 +34,7 @@ RIPPLE = 1.6  # m covered by the water slice, BED.ripple in rivers.js
 BANDS = ((5, 1.), (11, .5), (23, .22))  # waves across the water slice, amplitude
 LACE = (4, 9, 18)  # cells of foam across the slice
 QUALITY = 88
+ROCK_SIDE = 512  # px of the skin of standing rocks
 
 
 def noise(rng, side, cells, width=.45):
@@ -54,14 +55,18 @@ def photo(folder, name):
     return np.asarray(image, np.float32) / 255
 
 
+def skin(moss):
+    """Mossy rock as a stream keeps it: greyer, and without its strongest speckles."""
+    moss = grey(moss, LICHEN) * GREY
+    return moss.mean((0, 1)) + SPECKLE * (moss - moss.mean((0, 1)))
+
+
 def bed(rng, moss, gravel):
     """Colour in sRGB and height in metres, both SIDE square."""
     cell = TILE / SIDE
     height = GRAVEL + .012 * noise(rng, SIDE, 9) + .006 * noise(rng, SIDE, 90)
     colour = grey(gravel, .3) * .72
     colour *= (1 + .12 * noise(rng, SIDE, 120))[..., None]
-    moss = grey(moss, LICHEN) * GREY
-    moss = moss.mean((0, 1)) + SPECKLE * (moss - moss.mean((0, 1)))
     u = rng.random(STONES)
     low, high = RADIUS[0] ** (1 - SPREAD), RADIUS[1] ** (1 - SPREAD)
     radii = np.sort((low + u * (high - low)) ** (1 / (1 - SPREAD)))
@@ -108,7 +113,10 @@ def main():
     moss_folder = Path(sys.argv[1])
     rng = np.random.default_rng(SEED)
     # Rows run bottom to top, as colourArray loads images.
-    colour, height = bed(rng, photo(moss_folder, 'color'), photo(ROOT / 'assets/terrain/gravelly_sand', 'color'))
+    moss = skin(photo(moss_folder, 'color'))
+    Image.fromarray(byte(moss)).resize((ROCK_SIDE, ROCK_SIDE), Image.Resampling.LANCZOS).save(
+        ASSETS / 'river-rock.webp', quality=QUALITY, method=6)
+    colour, height = bed(rng, moss, photo(ROOT / 'assets/terrain/gravelly_sand', 'color'))
     Image.fromarray(byte(colour[::-1])).save(ASSETS / 'riverbed.webp', quality=QUALITY, method=6)
     h = height.reshape(RELIEF, SIDE // RELIEF, RELIEF, SIDE // RELIEF).mean((1, 3))
     nx, ny = slopes(h, TILE / RELIEF)
