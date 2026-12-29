@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/build-flyby.mjs",
+    "site": "vite build",
     "test": "node --test tests/demo-flyby/*.test.js"
   },
   "dependencies": {
