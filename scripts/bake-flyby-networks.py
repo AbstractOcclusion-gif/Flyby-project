@@ -5,6 +5,8 @@ WFS replies are cached there. Two derived assets ship: networks.gz, the
 nearest centreline segment for every texel of the bay, which the terrain
 shader measures exactly, and networks.json, the surface kinds, the
 elevated spans and the walls and quays that become geometry.
+Inland, rivers.gz is a second field of the same layout for streams and ponds,
+and networks.json also carries their kinds and the high-voltage lines.
 """
 from pathlib import Path
 from urllib.parse import urlencode
@@ -14,6 +16,7 @@ import json
 import time
 
 import numpy as np
+from PIL import Image
 
 import flyby_place as place
 
@@ -51,6 +54,17 @@ TRACK_HALF = 2.3  # m of ballast on each side of one track's axis
 # wall's axis and its altitude the top of the wall.
 WALLS = {'Mur de soutènement': 'retaining', 'Mur': 'wall', 'Mur anti-bruit': 'wall', 'Quai': 'quay', 'Ruines': 'ruin'}
 WALL_POINT_GAP = 1.0  # m, closer vertices are dropped
+# Streams. IGN draws the banks of a river from about 5 m wide. The rest only has a class.
+STREAM_HALF = 1.0  # m, middle of the class from 0 to 5 m, narrowed as most are brooks
+RIVER_HALF = (2.0, 8.0)  # m, limits of a width measured between the banks
+WIDE = 'Entre 5 et 15 m'
+FLOW_PERIOD = 48.0  # m of channel in one turn of the flow phase, PHASE_METRES in freshwater.js
+SHORE = 2  # flag of a pond's bank, whose water lies on one side of the segment
+STATION = 4.0  # m between the points moved to the bottom of the LiDAR channel
+CHANNEL = 5  # m searched on either side for that bottom
+SETTLE = 5  # stations averaged, so that one low pixel does not bend a stream
+# High-voltage lines. Every vertex of a line is a surveyed pylon.
+SAME_PLACE = 1.0  # m
 NO_HEIGHT = -999  # BD TOPO writes -1000 where a vertex has no altitude
 
 
@@ -122,7 +136,8 @@ def level_of(p):
 
 
 class Field:
-    def __init__(self):
+    def __init__(self, period=DASH_PERIOD):
+        self.period = period
         self.edge = np.full((SIZE, SIZE), np.inf, dtype=np.float32)
         self.segment = np.full((SIZE, SIZE), -1, dtype=np.int32)
         self.ends = []  # ax, az, bx, bz per segment, then the road's length before it
@@ -159,6 +174,33 @@ class Field:
         self.ends.append([*a, *b, travelled])
         self.kind.append(self.kind_of(half, level, rail))
 
+    def shore(self, ring, wet):
+        """Keep, per texel in or near a pond, the closest stretch of its bank."""
+        a, b = ring, np.roll(ring, -1, axis=0)
+        if (a[:, 0] * b[:, 1] - b[:, 0] * a[:, 1]).sum() < 0:  # water on the positive side
+            a, b = b, a
+        lo, hi = ring.min(axis=0) - SEARCH, ring.max(axis=0) + SEARCH
+        i, j = (np.arange(max(0, int((lo[k] - off) / self.cell + SIZE / 2)),
+                          min(SIZE, int((hi[k] - off) / self.cell + SIZE / 2) + 1)) for k, off in ((0, 0), (1, SOUTH)))
+        if not len(i) or not len(j):
+            return
+        x, z = np.meshgrid((i + 0.5) * self.cell - BAY / 2, (j + 0.5) * self.cell - BAY / 2 + SOUTH)
+        d = b - a
+        px, pz = x[..., None] - a[:, 0], z[..., None] - a[:, 1]
+        t = np.clip((px * d[:, 0] + pz * d[:, 1]) / (d**2).sum(axis=1), 0, 1)
+        distance = np.hypot(px - d[:, 0] * t, pz - d[:, 1] * t)
+        side = (d[:, 0] * pz - d[:, 1] * px) / np.hypot(d[:, 0], d[:, 1])
+        # Two stretches are equally far beyond a corner. The one seen most squarely has the right side.
+        best = np.argmin(distance - 1e-4 * np.abs(side), axis=-1)
+        distance, side = (np.take_along_axis(v, best[..., None], -1)[..., 0] for v in (distance, side))
+        edge = np.where(side > 0, -distance, distance)
+        window = np.ix_(j, i)
+        closer = (edge < self.edge[window]) & (edge < SEARCH)
+        self.edge[window] = np.where(closer, edge, self.edge[window])
+        self.segment[window] = np.where(closer, best + len(self.kind), self.segment[window])
+        self.ends += [[*p, *q, 0.0] for p, q in zip(a, b)]
+        self.kind += [self.kind_of(0.0, wet, SHORE)] * len(a)
+
     def bytes(self):
         """Endpoint offsets from each texel centre, then a kind index and a dash phase per texel."""
         ends = np.array(self.ends, dtype=np.float64)
@@ -182,9 +224,131 @@ class Field:
         kinds = np.zeros((SIZE, SIZE, 2), dtype=np.uint8)
         kinds[j, i, 0] = np.array(self.kind)[s]
         # Where the kept piece starts along its road, as a share of the dash period.
-        phase = (ends[s, 4] + t0 * length) % DASH_PERIOD / DASH_PERIOD
+        phase = (ends[s, 4] + t0 * length) % self.period / self.period
         kinds[j, i, 1] = np.round(phase * 256).astype(np.int64) % 256
         return segments.tobytes() + kinds.tobytes()
+
+
+def spaced(points, gap):
+    kept = [points[0]]
+    for point in points[1:]:
+        if np.hypot(*(point[:2] - kept[-1][:2])) >= gap:
+            kept.append(point)
+    return kept
+
+
+class Ground:
+    """The LiDAR ground tiles of the fine relief, averaged to 1 m."""
+
+    def __init__(self):
+        self.tiles = {}
+        for path in Path().glob('MNT_*.tif'):
+            with Image.open(path) as tile:
+                metres = np.asarray(tile, dtype=np.float32)
+            self.tiles[tuple(map(int, path.stem[4:].split('-')))] = metres.reshape(1000, 2, 1000, 2).mean(axis=(1, 3))
+
+    def at(self, x, z):
+        east, north = ORIGIN_X + x, ORIGIN_Y - z
+        tile = self.tiles.get((int(east // 1000), int(-(-north // 1000))))
+        return np.nan if tile is None else tile[min(999, int(-north % 1000)), int(east % 1000)]
+
+
+def settle(line, ground):
+    """Move a mapped brook sideways to the bottom of its channel. Its ends stay joined."""
+    lengths = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
+    stations = np.linspace(0, lengths[-1], max(2, int(lengths[-1] / STATION) + 1))
+    line = np.stack([np.interp(stations, lengths, line[:, k]) for k in (0, 1)], axis=1)
+    along = np.gradient(line, axis=0)
+    across = np.stack([-along[:, 1], along[:, 0]], axis=1) / np.maximum(np.hypot(*along.T), 1e-6)[:, None]
+    steps = np.arange(-CHANNEL, CHANNEL + 1)
+    heights = np.array([[ground.at(*(p + n * s)) for s in steps] for p, n in zip(line, across)])
+    if np.isnan(heights).any():
+        return line
+    shift = steps[np.argmin(heights + 0.01 * np.abs(steps), axis=1)].astype(float)
+    shift = np.convolve(np.pad(shift, SETTLE // 2, mode='edge'), np.ones(SETTLE) / SETTLE, mode='valid')
+    shift[[0, -1]] = 0
+    return line + across * shift[:, None]
+
+
+def rivers():
+    from shapely.geometry import Point, Polygon
+    field, ground = Field(FLOW_PERIOD), Ground()
+    ponds, beds = [], []
+    for feature in layer('surface_hydrographique'):
+        p = feature['properties']
+        for part in feature['geometry']['coordinates']:
+            ring = np.array([[c[0] - ORIGIN_X, ORIGIN_Y - c[1]] for c in part[0][:-1]])
+            if p['nature'] == 'Ecoulement naturel':
+                beds.append(Polygon(ring))
+            else:
+                ponds.append((np.array(spaced(ring, WALL_POINT_GAP)), p['persistance'] == 'Permanent'))
+    sections = []
+    for feature in layer('troncon_hydrographique'):
+        p = feature['properties']
+        if level_of(p) != 0 or p['nature'] == 'Retenue':
+            continue  # in a pipe, on a bridge, or the axis of a pond
+        for line in lines(feature):
+            line = line[:, :2]
+            wide = p['classe_de_largeur'] == WIDE
+            first, last = (tuple(np.round(line[k], 1)) for k in (0, -1))
+            sections.append(dict(line=line if wide else settle(line, ground), wide=wide, first=first, last=last,
+                                 wet=p['persistance'] == 'Permanent'))
+    # The flow phase counts back from the mouth, so that it runs on through every junction.
+    onward = {s['first']: s for s in sections}
+    for s in sections:
+        s['length'] = float(np.hypot(*np.diff(s['line'], axis=0).T).sum())
+
+    def to_mouth(s):
+        total, seen = 0.0, set()
+        while s and s['first'] not in seen:
+            seen.add(s['first'])
+            total += s['length']
+            s = onward.get(s['last'])
+        return total
+
+    widths = []
+    for s in sections:
+        travelled = -to_mouth(s)
+        for a, b in zip(s['line'][:-1], s['line'][1:]):
+            half = STREAM_HALF
+            if s['wide']:
+                middle = Point((a + b) / 2)
+                bank = max((bed.exterior.distance(middle) for bed in beds if bed.contains(middle)), default=0)
+                half = round(float(np.clip(bank, *RIVER_HALF)) * 2) / 2
+                widths.append(2 * half)
+            field.stroke(a, b, half, int(s['wet']), 0, travelled)
+            travelled += float(np.hypot(*(b - a)))
+    for ring, wet in ponds:
+        if len(ring) > 2:
+            field.shore(ring, int(wet))
+    print(len(sections), 'stream sections,', len(ponds), 'ponds, river width', np.percentile(widths, [10, 50, 90]),
+          f'm, water on {100 * (field.edge < 0).mean():.2f}% of the bay')
+    (ASSETS / 'rivers.gz').write_bytes(gzip.compress(field.bytes(), 9, mtime=0))
+    return [[0, 0, 0]] + [list(k) for k in field.kinds[1:]]
+
+
+def power_lines():
+    pylons = [(*next(lines(dict(geometry=dict(type='LineString', coordinates=[f['geometry']['coordinates']]))))[0, :2],
+               f['properties'].get('hauteur') or 0) for f in layer('pylone')]
+    usual = float(np.median([h for *_, h in pylons if h]))
+    result = []
+
+    def support(x, z):
+        height = next((h for px, pz, h in pylons if np.hypot(px - x, pz - z) < SAME_PLACE), 0)
+        return dict(position=[round(x, 1), round(z, 1)], heightM=round(height or usual, 1))
+
+    for feature in layer('ligne_electrique'):
+        for line in lines(feature):
+            run = []
+            for x, z, _ in [*line, (np.inf, np.inf, 0)]:
+                if abs(x) < BAY / 2 and abs(z - SOUTH) < BAY / 2:
+                    run.append(support(x, z))
+                else:
+                    if len(run) > 1:
+                        result.append(dict(supports=run))
+                    run = []
+    print(len(result), 'high-voltage lines,', sum(len(line['supports']) for line in result), 'pylons, usual height', usual)
+    return result
 
 
 def main():
@@ -228,10 +392,7 @@ def main():
     for feature in layer('construction_lineaire'):
         kind = WALLS.get(feature['properties']['nature'])
         for line in lines(feature) if kind else []:
-            points = [line[0]]
-            for point in line[1:]:
-                if np.hypot(*(point[:2] - points[-1][:2])) >= WALL_POINT_GAP:
-                    points.append(point)
+            points = spaced(line, WALL_POINT_GAP)
             if len(points) > 1:
                 # A missing altitude is null: the page then gives the wall a typical height.
                 walls.append(dict(kind=kind, points=[[round(x, 1), round(z, 1), round(y, 1) if y > NO_HEIGHT else None]
@@ -242,6 +403,8 @@ def main():
         raise ValueError('Too many surface kinds for one byte')
     (ASSETS / 'networks.gz').write_bytes(gzip.compress(field.bytes(), 9, mtime=0))
     pack = dict(kinds=[[0, 0, 0]] + [list(k) for k in field.kinds[1:]], bridges=bridges, walls=walls)
+    if not place.COAST:
+        pack.update(water=rivers(), lines=power_lines())
     (ASSETS / 'networks.json').write_text(json.dumps(pack, separators=(',', ':')) + '\n')
 
 

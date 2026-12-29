@@ -63,6 +63,9 @@ uniform float dusk,lightning,moonBeam;
 ${directLightGLSL}
 ${lightRigGLSL(streetCapacity)}
 ${streetGLSL}
+#ifdef FRESH_LIGHT
+vec3 mirrorSky(vec3 lit,vec3 p,float shade);
+#endif
 vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float sun=flightLight.w;
  vec3 light= sun>.5?uSkySun:uMoonDir;
@@ -112,6 +115,9 @@ vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  }`
      : ''
  }
+ #ifdef FRESH_LIGHT
+ col=mirrorSky(col,p,lit*(1.-stormFront.x*.92));
+ #endif
  float haze=1.-exp(-range*(.000063+stormFront.y))*(1.-smoothstep(10000.,19400.,range));
  vec3 mist=mix(seaHorizon,vec3(.044,.075,.137)*mix(.2,1.,sun),stormFront.z);
  return bankColour(mix(col,mist,haze),cameraPosition,p-cameraPosition);
@@ -271,7 +277,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     ...(networks ? ROAD_RINGS : RINGS),
     createMaterial: (field) =>
       new T.ShaderMaterial({
-        defines: relief ? {SURVEY_RELIEF: 1} : {},
+        defines: {...(relief && {SURVEY_RELIEF: 1}), ...(networks?.rivers && {FRESH_LIGHT: ''})},
         uniforms: {
           exposeBed,
           stoneFaces: relief?.faces ?? {value: false},
@@ -314,7 +320,8 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
         budget: colours?.architecture?.budget,
       })
     : createForest(world, shared, illumination, water, oak, cover, buildings);
-  const roadAt = (x, z, out) => world.driveNet?.sample(x, z, out) || networks.sample(x, z, out);
+  const roadAt = (x, z, out) =>
+    world.inWater?.(x, z, out) || world.driveNet?.sample(x, z, out) || networks.sample(x, z, out);
   const meadow =
     cover?.meadow &&
     networks?.sample &&
@@ -380,7 +387,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     referenceHeight: world.referenceHeight ?? world.heightAt,
     clearance: extra?.height ?? ground,
     update(camera, heights, foam, dt) {
-      extra?.update(camera, dt);
+      extra?.update(camera, dt, utilityOptions);
       const {x, z} = camera.position;
       const jump = Math.max(Math.abs(x - lastX), Math.abs(z - lastZ)) > 80;
       lastX = x;

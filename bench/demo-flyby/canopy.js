@@ -83,7 +83,8 @@ export function decodeTrees(buffer) {
         const [u, v, high, radius, tint] = Array.from({length: FIELDS}, (_, f) => fields[f * total + n]);
         const x = x0 + u / UNIT,
           z = z0 + v / UNIT;
-        if (hash2(x, z, 5) > SHARE || world.roadGap?.(x, z) < ROAD_GAP || buildings?.surface(x, z)) continue;
+        if (hash2(x, z, 5) > SHARE || world.roadGap?.(x, z) < ROAD_GAP || world.inWater?.(x, z)) continue;
+        if (buildings?.surface(x, z)) continue;
         rows.push(u, (world.heightAt(x, z) - SINK) * UNIT, v, high, radius, tint);
       }
       return {x: x0, z: z0, records: new Float32Array(rows)};

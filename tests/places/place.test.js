@@ -9,6 +9,8 @@ import {decodeCover} from '../../bench/demo-flyby/cover.js';
 import {decodeDistrict} from '../../bench/demo-flyby/district.js';
 import {decodeTrees} from '../../bench/demo-flyby/canopy.js';
 import {createRoadSampler} from '../../bench/demo-flyby/networks.js';
+import {createSampler} from '../../bench/demo-flyby/segment-field.js';
+import {conductorSpans} from '../../bench/demo-flyby/power/conductors.js';
 import {gradeRoads} from '../../bench/demo-flyby/road-grade.js';
 import {STYLE_BYTES} from '../../bench/demo-flyby/true-colours.js';
 import {SEA} from '../../bench/demo-flyby/walk-physics.js';
@@ -77,4 +79,39 @@ test('the trees stand on the ground, off the roads, and inside their page', () =
     }
   }
   assert.ok(count > 1000 && conifers > 0 && conifers < count);
+});
+
+test('the river runs on through its sections, and ponds have water on one side of their bank', () => {
+  const pack = JSON.parse(readFileSync(new URL('networks.json', folder))),
+    water = createSampler(read('rivers.gz'), pack.water),
+    out = {};
+  let river = 0,
+    brook = 0,
+    dry = 0,
+    pond = 0;
+  for (let x = -BAY / 2 + 2; x < BAY / 2; x += 4)
+    for (let z = SOUTH - BAY / 2 + 2; z < SOUTH + BAY / 2; z += 4) {
+      if (!water(x, z, out) || out.distance >= out.half) continue;
+      assert.ok(Math.hypot(out.x - x, out.z - z) < 32);
+      if (!out.level) dry++;
+      else if (!out.half) pond++;
+      else if (out.half > 1) river++;
+      else brook++;
+    }
+  // Square metres seen by a 4 m grid: about 10 km of the Thoré and the Arn, 80 km of brooks.
+  assert.ok(river * 16 > 50000 && brook * 16 > 100000 && dry > 0 && pond * 16 > 5000, [river, brook, dry, pond].join());
+});
+
+test('high-voltage cables hang clear of the ground between their pylons', () => {
+  const {lines} = JSON.parse(readFileSync(new URL('networks.json', folder)));
+  assert.ok(lines.length);
+  let low = 0,
+    points = 0;
+  for (const line of lines)
+    for (const span of conductorSpans({...line, sagPercent: 1.6}, (x, z) => world.heightAt(x, z)))
+      for (const [x, y, z] of span.points) {
+        points++;
+        low += y - world.heightAt(x, z) < 3;
+      }
+  assert.ok(low / points < 0.02, `${low} of ${points}`);
 });

@@ -4,12 +4,14 @@
 export const place = {
   name: 'Lacabarède',
   region: 'Vallée du Thoré',
+  origin: [666000, 6263000],
   coast: false,
   observer: {latitude: 43.46, longitude: 2.58},
   cloudBase: 1300, // clear of the ridge, 1013 m
   lots: 2360,
   closeUp: {x: 0, z: -800},
   reliefRows: 1334,
+  rivers: new URL('./rivers.gz', import.meta.url),
   trees: new URL('./trees.gz', import.meta.url),
   treeViews: new URL('../../canopy/canopy.png', import.meta.url),
   routes: {
@@ -25,6 +27,7 @@ export const place = {
   walks: {
     village: {x: 82.4, z: -470.5, heading: 0.39, label: 'Village'},
     church: {x: 138.3, z: -461.7, heading: 1.28, label: 'Church'},
+    river: {x: 749, z: -310, heading: -1.8, label: 'Thoré bank'},
     east: {x: 377.9, z: -479.9, heading: 2.75, label: 'East road'},
     forest: {x: 306.8, z: 905.7, heading: 2.45, label: 'Forest track'},
   },

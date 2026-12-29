@@ -6,10 +6,13 @@ from pathlib import Path
 from urllib.request import urlopen
 from pyproj import Transformer
 
-ASSETS = Path(__file__).resolve().parents[1] / 'bench/demo-flyby/assets'
+import flyby_place as place
+
+ASSETS = place.ASSETS
 ROOT = 'https://opendata.enedis.fr/data-fair/api/v1/datasets/'
-BBOX = '3.046,42.495,3.136,42.558'
 PROJECT = Transformer.from_crs(4326, 2154, always_xy=True).transform
+BBOX = '3.046,42.495,3.136,42.558' if place.COAST else ','.join(f'{v:.4f}' for v in Transformer.from_crs(
+    2154, 4326, always_xy=True).transform_bounds(place.WEST, place.BOTTOM, place.WEST + place.SQUARE, place.TOP))
 
 
 def observations(key, name):
@@ -36,7 +39,7 @@ def observations(key, name):
 
 def point(ll):
     x, y = PROJECT(*ll[:2])
-    return round((x - 707000) * 10), round((6159000 - y) * 10)
+    return round((x - place.EAST) * 10), round((place.NORTH - y) * 10)
 
 
 def inside(p):

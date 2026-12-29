@@ -1,6 +1,7 @@
 import * as T from 'three';
 import supports from './assets/supports.json' with {type: 'json'};
 import lines from './assets/overhead.json' with {type: 'json'};
+import {place} from './place.js';
 import {createStripMesh} from './strip-mesh.js';
 
 // ODbL support records include building connections. Keep only observed
@@ -184,11 +185,11 @@ export function saveSupports() {
     credit: 'Enedis, December 2026. Extract, projected and rounded to decimetres.',
     license: 'https://opendatacommons.org/licenses/odbl/1-0/',
     coordinates: 'Lambert-93 metres (EPSG:2154)',
-    points: supports.map(([x, z]) => [707000 + x / 10, 6159000 - z / 10]),
+    points: supports.map(([x, z]) => [place.origin[0] + x / 10, place.origin[1] - z / 10]),
   };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(info)], {type: 'application/json'}));
-  a.download = 'Collioure-Enedis-supports-ODbL.json';
+  a.download = place.name + '-Enedis-supports-ODbL.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

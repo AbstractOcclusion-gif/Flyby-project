@@ -6,6 +6,7 @@ import {starts} from './drive-road.js';
 export const place = {
   name: 'Collioure',
   region: 'Côte Vermeille',
+  origin: [707000, 6159000], // Lambert-93 metres of x = 0, z = 0
   // The sea, and all that was authored for this port: boats, quays, cliffs,
   // towers, landing pads, the runway, the drive and the façades counted on photos.
   coast: true,
@@ -13,7 +14,7 @@ export const place = {
   cloudBase: 520, // m above the sea
   lots: 6548, // buildings in the survey
   closeUp: {x: 0, z: 800}, // m, centre of the 1.6 km square with the sharper photo
-  // An inland place adds the URLs of its `trees` and of their `treeViews` (canopy.js).
+  // An inland place adds the URLs of its `trees` and of their `treeViews` (canopy.js), and of its `rivers`.
   reliefRows: 667, // cells of 1.5 m from the origin to the north edge of the fine relief
   // Flight starts: x, altitude, z in m, heading in rad, then the camera's lift.
   // The keys are the ids of the buttons in index.html. Another place gives
