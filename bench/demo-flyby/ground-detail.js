@@ -1,5 +1,6 @@
 import {loadMaterials, colourArray, materialsGLSL} from './ground-materials.js';
 import {loadInsets, insetGLSL} from './ground-insets.js';
+import {place} from './place.js';
 import * as T from 'three';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {NOISE_GLSL} from '../../src/core/lighting.js';
@@ -58,6 +59,8 @@ const MAPS = [
   new URL('../../assets/terrain/grass_path_2/color.jpg', import.meta.url),
   new URL('../../assets/terrain/aerial_rocks_02/color.jpg', import.meta.url),
 ];
+// Last, so that it becomes STREAM_LAYER.bed.
+const RIVERBED = place.rivers ? [new URL('./assets/riverbed.webp', import.meta.url)] : [];
 const float = (n) => n.toFixed(4);
 
 const declarations = `
@@ -262,14 +265,14 @@ export async function loadGroundDetail() {
   const loader = new T.TextureLoader();
   const [insets, maps, materials] = await Promise.all([
     loadInsets(loader),
-    Promise.all(MAPS.map((url) => loader.loadAsync(url.href ?? url))),
+    Promise.all([...MAPS, ...RIVERBED].map((url) => loader.loadAsync(url.href ?? url))),
     loadMaterials(),
   ]);
   const colours = colourArray(
     maps.map((m) => m.image),
     DETAIL.anisotropy,
   );
-  const means = maps.map((m) => mean(m.image));
+  const means = maps.slice(0, MAPS.length).map((m) => mean(m.image));
   for (const m of maps) m.dispose();
   const on = {value: 1};
   return {

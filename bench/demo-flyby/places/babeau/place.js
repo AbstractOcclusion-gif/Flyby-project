@@ -33,6 +33,7 @@ export const place = {
     babeau: {x: 1350.5, z: 1469.1, heading: -1.76, label: 'Babeau'},
     bouldoux: {x: 1925.5, z: 830, heading: -1.29, label: 'Bouldoux'},
     donnadieu: {x: 96.6, z: 2557.6, heading: -2.75, label: 'Donnadieu'},
+    stream: {x: 1497.7, z: 1559.8, heading: -1.98, label: 'Small stream'},
     vines: {x: 686, z: 2712, heading: 1.4, label: 'Vineyard track'},
   },
   drives: {

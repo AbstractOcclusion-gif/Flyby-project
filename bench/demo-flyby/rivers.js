@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {freshLightGLSL, freshwaterGLSL} from './water/freshwater.js';
 import {float, LUMA, PAINT} from './road-surface.js';
+import {BED, streamBedGLSL} from './stream-bed.js';
 import {createSampler, FLOW, loadField, nearestGLSL} from './segment-field.js';
 
 // Streams and ponds of an inland place, painted on the ground in the measured
@@ -10,16 +11,33 @@ import {createSampler, FLOW, loadField, nearestGLSL} from './segment-field.js';
 const SOFT = 0.25, // m over which a bank blends into the ground
   FADE = [12, 34], // m of ground per pixel over which the streams fade
   DRY = {colour: [0.22, 0.19, 0.12], cover: 0.5}; // Universe's seasonal bed, half covered by leaves
-const names = {find: 'nearestWater', segments: 'riverSegments', entries: 'riverEntries', table: 'riverKind'};
-const glsl = (count) => `
+const names = {find: 'nearestWater', segments: 'riverSegments', entries: 'riverEntries', table: 'riverKind', heading: 'riverHeading'};
+// The water and its light, for any surface that holds water.
+const glsl = `
 ${freshLightGLSL}
 ${freshwaterGLSL}
+uniform float riverTime;
+// Slope of the water a small stream mirrors with, and how open the sky is above it.
+vec2 waterTilt=vec2(0.);
+float waterShelter=1.;
+// Called by the light rig, before the haze. shade: what clouds, crowns and houses leave of the sun.
+vec3 mirrorSky(vec3 lit,vec3 p,float shade){
+ vec3 glint;
+ vec3 mirrored=freshLight(lit,normalize(vec3(waterTilt.x,1.,waterTilt.y)),normalize(p-cameraPosition),uSkySun.y,vec3(1.),glint);
+ return mix(lit,mirrored,waterShelter)+glint*shade*flightLight.w;
+}`;
+// The paint of streams and ponds, for the ground.
+const surface = (count) => `
 ${nearestGLSL(names, count, FLOW)}
-uniform float riverTime,riversOn;
+uniform float riversOn;
+uniform bool stonyStreams;
+${streamBedGLSL(DRY.colour)}
 vec3 riverSurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  vec3 kind;
  float edge,span,along;
  if(riversOn<.5||footprint>${float(FADE[1])}||!nearestWater(p,uv,kind,edge,span,along))return albedo;
+ if(stonyStreams&&kind.x>0.&&kind.x<${float(BED.widest)})
+  return stonyStream(albedo,p,kind,edge,riverHeading,riverTime,footprint,1.-smoothstep(${float(FADE[0])},${float(FADE[1])},footprint));
  float soft=max(footprint,${float(SOFT)});
  float cover=clamp(.5-edge/soft,0.,1.)*(1.-smoothstep(${float(FADE[0])},${float(FADE[1])},footprint));
  if(kind.x>0.)cover*=min(1.,2.*kind.x/soft);
@@ -35,12 +53,6 @@ vec3 riverSurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  fresh.x=cover;
  groundBump=mix(groundBump,-slope.xz,cover); // the surface is level
  return mix(albedo,water,cover);
-}
-// Called by the light rig, before the haze. shade: what clouds, crowns and houses leave of the sun.
-vec3 mirrorSky(vec3 lit,vec3 p,float shade){
- vec3 glint;
- vec3 mirrored=freshLight(lit,vec3(0.,1.,0.),normalize(p-cameraPosition),uSkySun.y,vec3(1.),glint);
- return mirrored+glint*shade*flightLight.w;
 }`;
 
 export async function loadRivers(url, table, site) {
@@ -48,18 +60,24 @@ export async function loadRivers(url, table, site) {
   const sample = createSampler(field.bytes, table),
     time = {value: 0},
     on = {value: 1},
+    stony = {value: true},
     found = {};
   return {
-    glsl: glsl(table.length),
+    glsl,
+    surface: surface(table.length),
     uniforms: {
       riverSegments: {value: field.segments},
       riverEntries: {value: field.entries},
       riverKind: {value: table.map((k) => new T.Vector3(...k))},
       riverTime: time,
       riversOn: on,
+      stonyStreams: stony,
     },
     set enabled(state) {
       on.value = state ? 1 : 0;
+    },
+    set stony(state) {
+      stony.value = state;
     },
     // Nothing grows where water stands all year. Written like a road sampler, but true only in the water.
     attach(world) {

@@ -31,3 +31,5 @@ URL where your app serves the bundled maps. The catalogue identifies map
 roles, color spaces, normal conventions, and sources.
 
 To add a set, add it to the catalogue in `src/terrain/textures.js` and run `npm run textures:fetch`: it downloads the maps a catalogue set is missing. `npm test` checks that every catalogue map is present and that all colour maps share one size.
+
+`bench/demo-flyby/assets/riverbed.webp` and `riverbed.gz`, the bed of small streams, are composed by `scripts/bake-flyby-riverbed.py` from Gravelly Sand and [Mossy Rock](https://polyhaven.com/a/mossy_rock), both CC0.

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {configureTexture, createDataTexture} from '../../src/core/data-texture.js';
 import {loadPacked} from './coast.js';
+import {place} from './place.js';
 
 // North-first field from bake-flyby-materials.py. Each texel expresses a
 // mix of soil with grass, rock or beach gravel, plus a confidence channel.
@@ -12,6 +13,8 @@ const FIELD = 1000,
   BARE = COUNT,
   // The rock of steep slopes rides along with the four ground colours for the same reason.
   COLOURS = COUNT + 1;
+// The bed of small streams and the ripples over it, inland only (bake-flyby-riverbed.py).
+export const STREAM_LAYER = {bed: COUNT + 1, water: COUNT + 2};
 const array = (pixels, size, depth, options) => {
   const t = new T.DataArrayTexture(pixels, size, size, depth);
   configureTexture(t, {wrap: T.RepeatWrapping, filter: 'mipmap', ...options});
@@ -19,43 +22,46 @@ const array = (pixels, size, depth, options) => {
   return t;
 };
 
-export function decodeMaterials(weights, surfaces, bare) {
+export function decodeMaterials(weights, surfaces, bare, stream) {
   const slice = SURFACE * SURFACE * 4;
-  if (weights.byteLength !== FIELD * FIELD * 4 || surfaces.byteLength !== slice * COUNT || bare.byteLength !== slice)
+  if (weights.byteLength !== FIELD * FIELD * 4 || surfaces.byteLength !== slice * COUNT || bare.byteLength !== slice || (stream && stream.byteLength !== slice * 2))
     throw Error('Invalid Collioure ground materials');
-  const slices = new Uint8Array(slice * (COUNT + 1));
+  const depth = COUNT + 1 + (stream ? 2 : 0),
+    slices = new Uint8Array(slice * depth);
   slices.set(new Uint8Array(surfaces));
   slices.set(new Uint8Array(bare), slice * BARE);
+  if (stream) slices.set(new Uint8Array(stream), slice * STREAM_LAYER.bed);
   return {
     groundWeights: createDataTexture(new Uint8Array(weights), FIELD, FIELD, {filter: 'linear'}),
-    groundSurfaces: array(slices, SURFACE, COUNT + 1, {anisotropy: 2}),
+    groundSurfaces: array(slices, SURFACE, depth, {anisotropy: 2}),
   };
 }
 export async function loadMaterials() {
-  const [weights, surfaces, bare] = await Promise.all([
+  const [weights, surfaces, bare, stream] = await Promise.all([
     loadPacked(new URL('./assets/materials.gz', import.meta.url)),
     loadPacked(new URL('./assets/ground-surface.gz', import.meta.url)),
     loadPacked(new URL('./assets/bare-ground.gz', import.meta.url)),
+    place.rivers && loadPacked(new URL('./assets/riverbed.gz', import.meta.url)),
   ]);
-  return decodeMaterials(weights, surfaces, bare);
+  return decodeMaterials(weights, surfaces, bare, stream);
 }
 
 // The offline flight bundles only its colour maps. Read each image
 // once, flipping rows as WebGL array uploads cannot use UNPACK_FLIP_Y.
 export function colourArray(images, anisotropy) {
   const size = images[0].width;
-  if (images.length !== COLOURS || images.some((i) => i.width !== size || i.height !== size))
+  if (images.length < COLOURS || images.some((i) => i.width !== size || i.height !== size))
     throw Error('Mismatched ground maps');
   const canvas = Object.assign(document.createElement('canvas'), {width: size, height: size});
   const ctx = canvas.getContext('2d', {willReadFrequently: true});
-  const pixels = new Uint8Array(size * size * 4 * COLOURS);
+  const pixels = new Uint8Array(size * size * 4 * images.length);
   ctx.setTransform(1, 0, 0, -1, 0, size);
   images.forEach((image, i) => {
     ctx.drawImage(image, 0, 0);
     pixels.set(ctx.getImageData(0, 0, size, size).data, i * size * size * 4);
   });
   canvas.width = 0;
-  return array(pixels, size, COLOURS, {anisotropy, colorSpace: T.SRGBColorSpace});
+  return array(pixels, size, images.length, {anisotropy, colorSpace: T.SRGBColorSpace});
 }
 
 // scale undoes the alpha range of the bake, where a full patch is 127.

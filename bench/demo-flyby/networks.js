@@ -19,11 +19,11 @@ const VISIBLE = 0.003; // coverage below which the photo is left untouched
 const names = {find: 'nearestRoad', segments: 'roadSegments', entries: 'roadKinds', table: 'roadKind'};
 const glsl = (rivers) => `
 ${roadSurfaceGLSL}
-${rivers?.glsl ?? ''}
+${rivers ? rivers.glsl + rivers.surface : ''}
 ${nearestGLSL(names, pack.kinds.length, PAINT.dash[1])}
 uniform float roadPaint;
 vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
- ${rivers ? 'albedo=riverSurface(albedo,p,uv,footprint);' : ''}
+ ${rivers ? 'vec3 ground=albedo; // a road over a stream shows none of it\n albedo=riverSurface(albedo,p,uv,footprint);' : ''}
  vec3 kind;
  float edge,span,along;
  if(roadPaint<=0.||footprint>${float(PAINT.fade[1])})return albedo;
@@ -33,8 +33,8 @@ vec3 surveySurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  cover*=roadPaint*(1.-smoothstep(${float(PAINT.fade[0])},${float(PAINT.fade[1])},footprint));
  if(cover<${float(VISIBLE)})return albedo;
  // Tree shadows and worn patches come from the photograph underneath.
- float shade=clamp(dot(albedo,${LUMA})/${float(PAINT.photoGrey)},${float(PAINT.shade[0])},${float(PAINT.shade[1])});
- vec3 road=roadSurface(albedo,span,kind,shade,soft,footprint,along);
+ float shade=clamp(dot(${rivers ? 'ground' : 'albedo'},${LUMA})/${float(PAINT.photoGrey)},${float(PAINT.shade[0])},${float(PAINT.shade[1])});
+ vec3 road=roadSurface(${rivers ? 'ground' : 'albedo'},span,kind,shade,soft,footprint,along);
  float near=groundNear(footprint);
  if(near>0.){
   // Loose surfaces take the texture's grain. Asphalt only shows its aggregate.

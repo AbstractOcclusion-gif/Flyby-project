@@ -16,10 +16,12 @@ const SHORE = 2;
 export const FLOW = 48;
 
 // GLSL function that finds the edge a point is deepest inside. names: the
-// function, its two textures and its table of kinds. period: metres in a phase.
-export const nearestGLSL = ({find, segments, entries, table}, count, period) => `
+// function, its two textures and its table of kinds, and `heading`, a global that
+// receives the way the lines run, eased from texel to texel. period: metres in a phase.
+export const nearestGLSL = ({find, segments, entries, table, heading}, count, period) => `
 uniform highp sampler2D ${segments},${entries};
 uniform vec3 ${table}[${count}];
+${heading ? `vec2 ${heading}=vec2(0.);` : ''}
 bool ${find}(vec2 p,vec2 uv,out vec3 kind,out float edge,out float span,out float along){
  kind=vec3(0.);edge=${float(FAR)};span=0.;along=0.;
  vec2 rim=abs(uv-.5);
@@ -29,6 +31,7 @@ bool ${find}(vec2 p,vec2 uv,out vec3 kind,out float edge,out float span,out floa
  // empty texel here means there is nothing near enough to paint.
  if(texelFetch(${entries},ivec2(grid),0).r==0.)return false;
  ivec2 corner=ivec2(floor(grid-.5));
+ ${heading ? 'vec2 between=fract(grid-.5);' : ''}
  for(int k=0;k<4;k++){
   ivec2 cell=clamp(corner+ivec2(k&1,k>>1),ivec2(0),ivec2(${FIELD.size - 1}));
   vec2 entry=texelFetch(${entries},cell,0).rg*255.;
@@ -40,6 +43,12 @@ bool ${find}(vec2 p,vec2 uv,out vec3 kind,out float edge,out float span,out floa
   float t=clamp(dot(ap,ab)/max(dot(ab,ab),1e-4),0.,1.);
   float d=length(ap-ab*t);
   vec3 candidate=${table}[id];
+  ${
+    heading
+      ? `vec2 near=mix(1.-between,between,vec2(k&1,k>>1));
+  ${heading}+=near.x*near.y*ab/max(length(ab),1e-3);`
+      : ''
+  }
   if(candidate.z>${float(SHORE - 0.5)}&&ab.x*ap.y>ab.y*ap.x)d=-d;
   if(d-candidate.x<edge){
    edge=d-candidate.x;span=d;kind=candidate;

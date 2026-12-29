@@ -16,6 +16,8 @@ import {rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
 import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
 import {bakeValleys, localMist, newClimate, updateClimate} from '../../bench/demo-flyby/valley-climate.js';
+import {decodeMaterials, STREAM_LAYER} from '../../bench/demo-flyby/ground-materials.js';
+import {BED} from '../../bench/demo-flyby/stream-bed.js';
 import {createSite} from '../../bench/demo-flyby/site.js';
 import {engrave} from '../../bench/demo-flyby/segment-field.js';
 import {createHeadlights} from '../../bench/demo-flyby/headlights.js';
@@ -115,6 +117,26 @@ test('the river runs on through its sections, and ponds have water on one side o
     }
   // Square metres seen by a 4 m grid.
   assert.ok(river * 16 > 5000 && brook * 16 > 50000 && dry > 0 && pond * 16 > 2000, [river, brook, dry, pond].join());
+});
+
+test('a small stream has its stony bed, and one walk starts beside it', () => {
+  const shared = (name) =>
+    Uint8Array.from(gunzipSync(readFileSync(new URL('../../assets/' + name, folder)))).buffer;
+  const surfaces = shared('ground-surface.gz'),
+    bed = shared('riverbed.gz');
+  assert.throws(() => decodeMaterials(read('materials.gz'), surfaces, read('bare-ground.gz'), bed.slice(4)), /Invalid/);
+  const {groundWeights, groundSurfaces} = decodeMaterials(read('materials.gz'), surfaces, read('bare-ground.gz'), bed);
+  const {data, depth} = groundSurfaces.image,
+    slice = data.length / depth;
+  assert.equal(depth, STREAM_LAYER.water + 1);
+  assert.deepEqual(data.subarray(slice * STREAM_LAYER.bed), new Uint8Array(bed));
+  groundWeights.dispose();
+  groundSurfaces.dispose();
+  const {water: kinds} = JSON.parse(readFileSync(new URL('networks.json', folder))),
+    out = {},
+    {x, z} = place.walks.stream;
+  assert.ok(createSampler(read('rivers.gz'), kinds)(x, z, out) && out.level > 0 && out.half < BED.widest);
+  assert.ok(out.distance > out.half && out.distance < out.half + 5);
 });
 
 test('high-voltage cables hang clear of the ground between their pylons', () => {
