@@ -67,7 +67,7 @@
     <section class="hud" id="sky" hidden>
       <div class="tabs">
         <button class="selected" id="presets">Weather</button><button id="timeTab">Time</button
-        ><button id="optics">Light</button><button id="oceanTab">Ocean</button><button id="fogTab">Fog</button
+        ><button id="optics">Light</button><button data-coast id="oceanTab">Ocean</button><button id="fogTab">Fog</button
         ><button id="fxTab">FX</button><button id="dismiss" aria-label="Close weather">×</button>
       </div>
       <div id="fogPanel" hidden>
@@ -96,7 +96,7 @@
           <p>Terrain zones · Tap to isolate or combine</p>
           <div class="grid" id="zoneKeys"></div>
         </div>
-        <div class="grid" id="zoneViews">
+        <div data-coast class="grid" id="zoneViews">
           <button id="basin">Basin</button><button id="valleys">Valley view</button
           ><button id="overlook">Sea inlet</button>
         </div>
@@ -106,7 +106,7 @@
           <summary>Tune the bank</summary>
           <div id="fogSliders"></div>
         </details>
-        <button id="dive">Fly through the mist</button>
+        <button data-coast id="dive">Fly through the mist</button>
         <details id="fogLab">
           <summary>Performance lab</summary>
           <p id="fogStats"></p>
@@ -186,8 +186,8 @@
           ><button data-w="rainy">Rain</button><button data-w="stormy">Storm</button
           ><button data-w="snowy">Snow</button>
         </div>
-        <button id="showerStart">Harbour shower · Rooftop 01</button>
-        <label>Harbour weather · W05<input type="checkbox" id="showerCheck" /></label>
+        <button data-coast id="showerStart">Harbour shower · Rooftop 01</button>
+        <label data-coast>Harbour weather · W05<input type="checkbox" id="showerCheck" /></label>
         <p>
           A moving shower crosses the harbour every 64 seconds. Pause and tap the slider centre to inspect the
           lightning. Open the map to track the shower.
@@ -205,7 +205,7 @@
         <label>Volumetric sunlight<input id="beams" type="checkbox" checked /></label>
         <div class="row"><label for="rays">Shaft strength</label><output id="rayValue">100%</output></div>
         <input class="slider" type="range" id="rays" min="0" max="240" step="5" value="100" />
-        <button id="beamRun">Low pass · 335 m</button>
+        <button data-coast id="beamRun">Low pass · 335 m</button>
         <div class="row"><label for="windScale">Wind multiplier</label><output id="windValue">1.0×</output></div>
         <input class="slider" type="range" id="windScale" min="0" max="200" value="100" step="10" />
         <label>Rainbow after rain<input id="bow" type="checkbox" checked /></label>
@@ -253,43 +253,43 @@
       <h3>D05 · Living Vehicle</h3>
       <div id="roadMenu">
         <div class="grid landscape">
-          <button id="driveStart">Drive Collioure</button><button id="walkStart">Walk Collioure</button><button id="surveyStop">Canal survey</button>
+          <button data-coast id="driveStart">Drive Collioure</button><button id="walkStart">Walk Collioure</button><button data-coast id="surveyStop">Canal survey</button>
         </div>
-        <label id="livingSelect">Living Vehicle · off for D04<input type="checkbox" id="livingCar" checked /></label>
-        <div id="driveSetup">
+        <label data-coast id="livingSelect">Living Vehicle · off for D04<input type="checkbox" id="livingCar" checked /></label>
+        <div data-coast id="driveSetup">
           <label>Powered speed<select id="driveLimit"><option value="20">Town · 20 km/h</option><option value="40" selected>Coast · 40 km/h</option><option value="60">Sport · 60 km/h</option></select></label>
           <label id="wipeSelect">Wipers<select id="wiperMode"><option value="auto">Auto</option><option value="fast">Fast</option><option value="off">Off</option></select></label>
           <p>Tap AUTO for manual shifts. Slide a pedal down for less pressure. Hold Brake at rest for reverse. Q / E signal · H hazards · M transmission · , / . shift · V wipers.</p>
         </div>
-        <div id="gtChoice" hidden>
+        <div data-coast id="gtChoice" hidden>
           <label id="gtSelect">Opel GT · off for SUV<input type="checkbox" id="opel" /></label>
           <label id="lampSelect">Open headlights · automatic at dusk<input type="checkbox" id="gtLights" /></label>
         </div>
-        <label id="tripChoice">Côte Vermeille · off for D02<input type="checkbox" id="tour" checked /></label>
-        <label id="roadChoice">Living Roads · off for D01.1<input type="checkbox" id="livingRoad" checked /></label>
-        <div class="grid" id="tourStops">
+        <label data-coast id="tripChoice">Côte Vermeille · off for D02<input type="checkbox" id="tour" checked /></label>
+        <label data-coast id="roadChoice">Living Roads · off for D01.1<input type="checkbox" id="livingRoad" checked /></label>
+        <div data-coast class="grid" id="tourStops">
           <button id="start-departure">Collioure</button><button id="start-port">Port-Vendres</button><button id="start-ridge">Corniche</button>
           <button id="start-quay">Quai</button><button id="start-paulilles">Paulilles</button><button id="start-banyuls">Banyuls</button><button id="start-return">Return</button>
         </div>
         <div class="grid" id="walkStops">
           <button id="walk-harbour">Harbour</button><button id="walk-houses">Houses</button><button id="walk-coast">Coast</button><button id="walk-hill">Hill road</button>
         </div>
-        <div class="grid" id="roadStops">
+        <div data-coast class="grid" id="roadStops">
           <button id="start-coast">Coast</button><button id="start-junction">Junction</button><button id="start-lane">Houses</button><button id="start-bay">Harbour</button><button id="start-bridge">Bridge</button>
         </div>
         <div class="grid">
           <button id="roadDay">Daylight</button><button id="roadBlue">Blue hour</button><button id="roadNight">Night</button>
         </div>
-        <label>Survey only<input type="checkbox" id="surveySwitch" /></label>
-        <label id="debugLabel">Wheel contact<input type="checkbox" id="wheelDebug" /></label>
-        <p>Survey marks show the five sections reviewed in N09. The four groups on lot 1999 had dark blue shutters. The entrance on 2440 remains unknown.</p>
-        <p id="routeNote">Switch off Living Roads before entering Drive to compare D01.1.</p>
+        <label data-coast>Survey only<input type="checkbox" id="surveySwitch" /></label>
+        <label data-coast id="debugLabel">Wheel contact<input type="checkbox" id="wheelDebug" /></label>
+        <p data-coast>Survey marks show the five sections reviewed in N09. The four groups on lot 1999 had dark blue shutters. The entrance on 2440 remains unknown.</p>
+        <p data-coast id="routeNote">Switch off Living Roads before entering Drive to compare D01.1.</p>
         <p>On foot: <a href="https://sketchfab.com/3d-models/mixamo-bot-character-lowpoly-c0c4d8c54d394e50821c193bd201f24d" target="_blank" rel="noopener">Mixamo bot character (Lowpoly)</a> by Rzyas or, in private builds, <a href="https://sketchfab.com/3d-models/cool-man-ad14b71697dd4ea7836c1f06c75e5f72" target="_blank" rel="noopener">Cool Man</a> by ardhanaputra, both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, animated with the Universal Animation Library by <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0).</p>
-        <p id="gtCredits">Opel GT Retopo by <a href="https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe" target="_blank" rel="noopener">systmh</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Scale, wheels, materials, animation, lighting and wipers adapted under the same licence. Tap the camera twice for the driver’s seat.</p>
-        <p>Kenney SUV · Car Kit 3.1 · CC0. Hold brake to reverse.</p>
+        <p data-coast id="gtCredits">Opel GT Retopo by <a href="https://sketchfab.com/3d-models/opel-gt-retopo-badcab3c8a3d42359c8416db8a7427fe" target="_blank" rel="noopener">systmh</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Scale, wheels, materials, animation, lighting and wipers adapted under the same licence. Tap the camera twice for the driver’s seat.</p>
+        <p data-coast>Kenney SUV · Car Kit 3.1 · CC0. Hold brake to reverse.</p>
       </div>
-      <h3>Collioure · N14</h3>
-      <div class="grid landscape">
+      <h3 data-coast>Collioure · N14</h3>
+      <div class="grid landscape" data-coast>
         <button id="bayGlowView">Collioure glow</button><button id="portGlowView">Port-Vendres glow</button>
         <button id="lanternsView">Street lamps</button><button id="townLightsView">Night approach</button>
         <button id="seaCliffView">Sea cliffs</button><button id="rockShelfView">Waterline rocks</button>
@@ -298,7 +298,7 @@
         <button id="lagoonView">Clear water</button><button id="bottomView">Seabed · 5 m</button>
         <button id="mooringsView">Moorings</button><button id="fleetView">Harbour overview</button>
       </div>
-      <details>
+      <details data-coast>
         <summary>Landscape views</summary>
         <div class="grid landscape">
         <button id="breakersView">Beach foam</button><button id="headlandView">Rocky shore</button>
@@ -313,55 +313,55 @@
           <button id="pineView">Woodland</button><button id="coveView">Shallows</button>
         </div>
       </details>
-      <p>Glow views set 22:00 and 84% cloud cover. Compare with Glow off, then Watch weather to see clouds cross the town. Adjust strength in Weather → Light.</p>
-      <p>Street lamps and Night approach set 22:00. The two rock views set daylight. Roadside lights and rock shapes are inferred from the survey.</p>
-      <p>Shore views play the waves. Compare with See N12. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
-      <div class="grid landscape" id="landPresets">
+      <p data-coast>Glow views set 22:00 and 84% cloud cover. Compare with Glow off, then Watch weather to see clouds cross the town. Adjust strength in Weather → Light.</p>
+      <p data-coast>Street lamps and Night approach set 22:00. The two rock views set daylight. Roadside lights and rock shapes are inferred from the survey.</p>
+      <p data-coast>Shore views play the waves. Compare with See N12. Seabed shows estimated depths with contours every 5 m. Tap Fly to return.</p>
+      <div data-coast class="grid landscape" id="landPresets">
         <button id="t01">T01</button><button id="n06">N06</button><button id="n07">N07</button><button id="n08">N08</button><button id="blend">N08.1</button><button id="n09">N09</button><button id="n10">N10</button><button id="n11">N11</button><button id="n12">N12</button><button id="n13">N13</button>
       </div>
       <details id="landPanel" open>
         <summary>Buildings and landscape</summary>
-        <label>Lamp posts<input type="checkbox" id="lampPosts" data-n13 checked /></label>
-        <label>Distant lights<input type="checkbox" id="lampPoints" data-n13 checked /></label>
-        <label>Street lighting<input type="checkbox" id="lampPools" data-n13 checked /></label>
-        <label>Volumetric lamps<input type="checkbox" id="lampAir" data-n13 checked /></label>
-        <label>Sea cliffs<input type="checkbox" id="seaCliffs" data-n13 checked /></label>
-        <label>Shore boulders<input type="checkbox" id="shoreRocks" data-n13 checked /></label>
-        <label>Rock texture<input type="checkbox" id="rockDetail" data-n13 checked /></label>
+        <label data-coast>Lamp posts<input type="checkbox" id="lampPosts" data-n13 checked /></label>
+        <label data-coast>Distant lights<input type="checkbox" id="lampPoints" data-n13 checked /></label>
+        <label data-coast>Street lighting<input type="checkbox" id="lampPools" data-n13 checked /></label>
+        <label data-coast>Volumetric lamps<input type="checkbox" id="lampAir" data-n13 checked /></label>
+        <label data-coast>Sea cliffs<input type="checkbox" id="seaCliffs" data-n13 checked /></label>
+        <label data-coast>Shore boulders<input type="checkbox" id="shoreRocks" data-n13 checked /></label>
+        <label data-coast>Rock texture<input type="checkbox" id="rockDetail" data-n13 checked /></label>
         <label>Terrain shadows<input type="checkbox" id="terrainShadows" data-n12 checked /></label>
         <label>Building shadows<input type="checkbox" id="buildingShadows" data-n12 checked /></label>
         <label>Earth cloud shadows<input type="checkbox" id="earthClouds" data-n12 checked /></label>
-        <label>Shade wet highlights<input type="checkbox" id="guardGlints" data-n12 checked /></label>
-        <label>Cloud reflections<input type="checkbox" id="cloudReflections" data-n12 checked /></label>
-        <label>Moving launches<input type="checkbox" id="traffic" data-n11 checked /></label>
-        <label>Textured wakes<input type="checkbox" id="wakes" data-n11 checked /></label>
-        <div class="row"><label for="wakeOpacity">Wake opacity</label><output id="wakeOpacityValue"></output></div>
-        <input type="range" id="wakeOpacity" min="0" max="1" step="0.05" value="0.95" />
-        <label>Quay decks<input type="checkbox" id="quayDecks" data-n11 checked /></label>
-        <label>Breakwater rocks<input type="checkbox" id="breakwater" data-n11 checked /></label>
-        <label>Bollards<input type="checkbox" id="bollards" data-n11 checked /></label>
-        <label>Tyre fenders<input type="checkbox" id="fenders" data-n11 checked /></label>
-        <label>Boarding ladders<input type="checkbox" id="ladders" data-n11 checked /></label>
-        <label>Life rings<input type="checkbox" id="lifeRings" data-n11 checked /></label>
-        <label>Tied skiffs<input type="checkbox" id="tenders" data-n11 checked /></label>
-        <p>Illustrative routes and fittings. IGN BD TOPO quay alignment. Pause weather to freeze the boats and waves.</p>
-        <label>Carved seabed<input type="checkbox" id="carvedBed" data-n10 checked /></label>
-        <label>Clear shallows<input type="checkbox" id="clearWater" data-n10 checked /></label>
-        <label>Wave refraction<input type="checkbox" id="bentLight" data-n10 checked /></label>
-        <div class="row"><label for="depthClarity">Depth clarity</label><output id="depthClarityValue"></output></div>
-        <input type="range" id="depthClarity" min="0.2" max="3" step="0.05" value="1.55" />
-        <label>Moored boats<input type="checkbox" id="boats" data-n10 checked /></label>
-        <label>Boat pitch &amp; roll<input type="checkbox" id="boatMotion" data-n10 checked /></label>
-        <p>IGN BD ORTHO · Open Licence 2.0. Depths are visual estimates. Boat positions follow the aerial photo. No boat collisions.</p>
-        <label>Stronger shore foam<input type="checkbox" id="brightSurf" data-n09 checked /></label>
-        <label>Foam follows coastline<input type="checkbox" id="coastDrift" data-n09 checked /></label>
-        <label>Beach run-up &amp; wet sand<input type="checkbox" id="beachWash" data-n09 checked /></label>
-        <label>Receding wash<input type="checkbox" id="returnFlow" data-n09 checked /></label>
+        <label data-coast>Shade wet highlights<input type="checkbox" id="guardGlints" data-n12 checked /></label>
+        <label data-coast>Cloud reflections<input type="checkbox" id="cloudReflections" data-n12 checked /></label>
+        <label data-coast>Moving launches<input type="checkbox" id="traffic" data-n11 checked /></label>
+        <label data-coast>Textured wakes<input type="checkbox" id="wakes" data-n11 checked /></label>
+        <div data-coast class="row"><label for="wakeOpacity">Wake opacity</label><output id="wakeOpacityValue"></output></div>
+        <input data-coast type="range" id="wakeOpacity" min="0" max="1" step="0.05" value="0.95" />
+        <label data-coast>Quay decks<input type="checkbox" id="quayDecks" data-n11 checked /></label>
+        <label data-coast>Breakwater rocks<input type="checkbox" id="breakwater" data-n11 checked /></label>
+        <label data-coast>Bollards<input type="checkbox" id="bollards" data-n11 checked /></label>
+        <label data-coast>Tyre fenders<input type="checkbox" id="fenders" data-n11 checked /></label>
+        <label data-coast>Boarding ladders<input type="checkbox" id="ladders" data-n11 checked /></label>
+        <label data-coast>Life rings<input type="checkbox" id="lifeRings" data-n11 checked /></label>
+        <label data-coast>Tied skiffs<input type="checkbox" id="tenders" data-n11 checked /></label>
+        <p data-coast>Illustrative routes and fittings. IGN BD TOPO quay alignment. Pause weather to freeze the boats and waves.</p>
+        <label data-coast>Carved seabed<input type="checkbox" id="carvedBed" data-n10 checked /></label>
+        <label data-coast>Clear shallows<input type="checkbox" id="clearWater" data-n10 checked /></label>
+        <label data-coast>Wave refraction<input type="checkbox" id="bentLight" data-n10 checked /></label>
+        <div data-coast class="row"><label for="depthClarity">Depth clarity</label><output id="depthClarityValue"></output></div>
+        <input data-coast type="range" id="depthClarity" min="0.2" max="3" step="0.05" value="1.55" />
+        <label data-coast>Moored boats<input type="checkbox" id="boats" data-n10 checked /></label>
+        <label data-coast>Boat pitch &amp; roll<input type="checkbox" id="boatMotion" data-n10 checked /></label>
+        <p data-coast>IGN BD ORTHO · Open Licence 2.0. Depths are visual estimates. Boat positions follow the aerial photo. No boat collisions.</p>
+        <label data-coast>Stronger shore foam<input type="checkbox" id="brightSurf" data-n09 checked /></label>
+        <label data-coast>Foam follows coastline<input type="checkbox" id="coastDrift" data-n09 checked /></label>
+        <label data-coast>Beach run-up &amp; wet sand<input type="checkbox" id="beachWash" data-n09 checked /></label>
+        <label data-coast>Receding wash<input type="checkbox" id="returnFlow" data-n09 checked /></label>
         <label>Doors &amp; bays by use<input type="checkbox" id="frontageUse" data-n09 checked /></label>
-        <label>Canal photo observations<input type="checkbox" id="quayCounts" data-n09 checked /></label>
-        <label>Mapped power poles<input type="checkbox" id="powerPoles" data-n09 checked /></label>
-        <label>Overhead spans<input type="checkbox" id="overheadLines" data-n09 checked /></label>
-        <details><summary>N09 sources</summary>
+        <label data-coast>Canal photo observations<input type="checkbox" id="quayCounts" data-n09 checked /></label>
+        <label data-coast>Mapped power poles<input type="checkbox" id="powerPoles" data-n09 checked /></label>
+        <label data-coast>Overhead spans<input type="checkbox" id="overheadLines" data-n09 checked /></label>
+        <details data-coast><summary>N09 sources</summary>
           <p>Enedis · mapped supports (ODbL 1.0) and aerial routes (Open Licence 2.0), December 2026. Height and sag are illustrative. No flight collisions.</p>
           <button id="saveSupports">Save support data · ODbL</button>
           <p>IGN BD TOPO · Open Licence 2.0. Canal observations from Đuro Jiří, Panoramax, February 2026. Bay counts checked by eye. Other details are inferred.</p>
@@ -374,7 +374,7 @@
         <label for="rockSlope">Rock from slope<output id="rockSlopeValue" for="rockSlope"></output></label>
         <input type="range" id="rockSlope" min="20" max="50" step="1" />
         <label>Survey material map<input type="checkbox" id="materialMap" data-blend checked /></label>
-        <label>Fade unidentified green<input type="checkbox" id="fadeStrays" data-blend checked /></label>
+        <label data-coast>Fade unidentified green<input type="checkbox" id="fadeStrays" data-blend checked /></label>
         <label>Blend by surface height<input type="checkbox" id="heightBlend" data-blend checked /></label>
         <label>Ground normals &amp; roughness<input type="checkbox" id="surfaceLight" data-blend checked /></label>
         <label>Scale grain by distance<input type="checkbox" id="distanceScale" data-blend checked /></label>
@@ -382,9 +382,9 @@
         <input type="range" id="grainReach" min="80" max="240" step="10" />
         <label for="farScale">Far texture size<output id="farScaleValue" for="farScale"></output></label>
         <input type="range" id="farScale" min="2" max="9" step="0.5" />
-        <label>Scale photo coverage<input type="checkbox" id="photoScale" data-blend checked /></label>
-        <label>Soft photo edges<input type="checkbox" id="patchFeather" data-blend checked /></label>
-        <label>Match photo colours<input type="checkbox" id="patchTone" data-blend checked /></label>
+        <label data-coast>Scale photo coverage<input type="checkbox" id="photoScale" data-blend checked /></label>
+        <label data-coast>Soft photo edges<input type="checkbox" id="patchFeather" data-blend checked /></label>
+        <label data-coast>Match photo colours<input type="checkbox" id="patchTone" data-blend checked /></label>
         <label>Soft ground grain<input type="checkbox" id="softGrain" data-blend checked /></label>
         <label>Surveyed footprints<input type="checkbox" id="footprints" data-n08 checked /></label>
         <label>IGN roof elevations<input type="checkbox" id="roofLevels" data-n08 checked /></label>
@@ -393,31 +393,31 @@
         <label>Building types by age<input type="checkbox" id="buildingAge" data-n08 checked /></label>
         <label>Façades by use and size<input type="checkbox" id="templates" data-n08 checked /></label>
         <label>Roof profiles by use<input type="checkbox" id="roofTypes" data-n08 checked /></label>
-        <label>District aerial photos<input type="checkbox" id="districtPhotos" data-n08 checked /></label>
-        <label>Building contact shade<input type="checkbox" id="districtShade" data-n08 checked /></label>
+        <label data-coast>District aerial photos<input type="checkbox" id="districtPhotos" data-n08 checked /></label>
+        <label data-coast>Building contact shade<input type="checkbox" id="districtShade" data-n08 checked /></label>
         <label>LiDAR terrain<input type="checkbox" id="lidarTerrain" data-n07 checked /></label>
-        <label>Vineyard terraces<input type="checkbox" id="terraces" data-n07 checked /></label>
-        <label>Stone faces · inferred<input type="checkbox" id="stoneFaces" data-n07 checked /></label>
-        <label>Terrace aerial photos<input type="checkbox" id="terracePhotos" data-n07 checked /></label>
+        <label data-coast>Vineyard terraces<input type="checkbox" id="terraces" data-n07 checked /></label>
+        <label data-coast>Stone faces · inferred<input type="checkbox" id="stoneFaces" data-n07 checked /></label>
+        <label data-coast>Terrace aerial photos<input type="checkbox" id="terracePhotos" data-n07 checked /></label>
         <label>Living grass &amp; flowers<input type="checkbox" id="livingGrass" data-n13 checked /></label>
         <label>Fine grass patches<input type="checkbox" id="fineGrass" data-n07 checked /></label>
         <label>Varied shrubs and vines<input type="checkbox" id="plantVariety" data-n07 checked /></label>
         <label>Fine texture scale<input type="checkbox" id="fineGrain" checked /></label>
         <label>Break up repeats<input type="checkbox" id="scatterGrain" checked /></label>
         <label>Distance fade<input type="checkbox" id="fadeGrain" checked /></label>
-        <label>IGN close-up imagery<input type="checkbox" id="insetsOn" checked /></label>
+        <label data-coast>IGN close-up imagery<input type="checkbox" id="insetsOn" checked /></label>
         <label>Plant contact shadows<input type="checkbox" id="rootShade" checked /></label>
         <label>Grass<input type="checkbox" id="grass" checked /></label>
         <label>Mediterranean scrub<input type="checkbox" id="scrub" checked /></label>
         <label>Mapped hedges<input type="checkbox" id="hedgesOn" checked /></label>
-        <label>Vine rows<input type="checkbox" id="vines" checked /></label>
-        <label>Photo-guided vine rows<input type="checkbox" id="photoRows" checked /></label>
-        <label>LiDAR treetop positions<input type="checkbox" id="peaks" checked /></label>
-        <label>Lone trees &amp; shrubs<input type="checkbox" id="lonePlants" data-blend checked /></label>
-        <label>LiDAR canopy heights<input type="checkbox" id="lidar" checked /></label>
-        <label>Distant oak views<input type="checkbox" id="impostors" checked /></label>
-        <label>Mapped woodland types<input type="checkbox" id="species" checked /></label>
-        <label>Shallow-water light<input type="checkbox" id="shoalLight" checked /></label>
+        <label data-coast>Vine rows<input type="checkbox" id="vines" checked /></label>
+        <label data-coast>Photo-guided vine rows<input type="checkbox" id="photoRows" checked /></label>
+        <label data-coast>LiDAR treetop positions<input type="checkbox" id="peaks" checked /></label>
+        <label data-coast>Lone trees &amp; shrubs<input type="checkbox" id="lonePlants" data-blend checked /></label>
+        <label data-coast>LiDAR canopy heights<input type="checkbox" id="lidar" checked /></label>
+        <label data-coast>Distant oak views<input type="checkbox" id="impostors" checked /></label>
+        <label data-coast>Mapped woodland types<input type="checkbox" id="species" checked /></label>
+        <label data-coast>Shallow-water light<input type="checkbox" id="shoalLight" checked /></label>
       </details>
       <div id="aircraftControls" hidden>
         <h3>Aircraft</h3>
@@ -431,12 +431,12 @@
         <label>Ground detail · N02<input type="checkbox" id="detailCheck" checked /></label>
         <label>Walls, quays and ruins · N03<input type="checkbox" id="wallCheck" checked /></label>
         <label>EZ-Tree oaks nearby · T01<input type="checkbox" id="oakCheck" checked /></label>
-        <h3 id="practice">Landing practice</h3>
-        <div id="starts" class="grid">
+        <h3 data-coast id="practice">Landing practice</h3>
+        <div data-coast id="starts" class="grid">
           <button id="roofStart">Rooftop 01</button><button id="roofNext">Rooftop 02</button
           ><button id="roofThird">Rooftop 03</button><button id="stripStart">Runway 36</button>
         </div>
-        <p id="practiceHint">
+        <p data-coast id="practiceHint">
           Rooftop 01 · Watch the shower arrive. Pause to compare W01 and W05. Tap Pad or Bay, then Watch to follow the
           shower. Land the helicopter and tap Stop engine to listen.
         </p>
@@ -449,7 +449,7 @@
         </p>
         <button id="rainFlight">Cockpit · Rain</button>
         <p id="aircraftNote">Tap the camera for the cockpit. Drag to look around.</p>
-        <div id="flightTests">
+        <div data-coast id="flightTests">
           <h3 id="testTitle">Cessna · Approaches</h3>
           <div class="grid" id="trials">
             <button id="wingStrike">Wing strike</button><button id="noseDive">Nose dive</button>
@@ -462,8 +462,8 @@
           <label>Volumetric fireball<input type="checkbox" id="fireVolume" checked /></label>
         </div>
       </div>
-      <h3>Côte Vermeille</h3>
-      <div class="grid">
+      <h3 id="regionTitle">Côte Vermeille</h3>
+      <div class="grid" id="regionStarts">
         <button id="dawn">Dawn pass</button><button id="bay">Collioure</button><button id="cape">Cap Béar</button
         ><button id="ridge">Albères</button> <button id="town">Old town</button><button id="woods">Treetops</button
         ><button id="surf">Surf</button>
@@ -538,7 +538,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
         Stick or arrows to fly · Drag sky to orbit · Tap to hide controls · Space to pause · C for camera · Q/E for
         rudder · L to recover · M for cloud map
       </p>
-      <p>
+      <p data-coast>
         True Colours · Roof colours sampled from IGN BD ORTHO where available. Façade and shutter combinations inspired
         by the
         <a href="https://collioure.fr/wp-content/uploads/2025/04/Nuancier_menuiseries_RAL.pdf"

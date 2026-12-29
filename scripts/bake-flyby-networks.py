@@ -15,9 +15,11 @@ import time
 
 import numpy as np
 
-ASSETS = Path(__file__).resolve().parents[1] / 'bench/demo-flyby/assets'
+import flyby_place as place
+
+ASSETS = place.ASSETS
 # Same Lambert-93 origin and 8 km bay as bake-flyby.py. Z increases south.
-ORIGIN_X, ORIGIN_Y = 707000, 6159000
+ORIGIN_X, ORIGIN_Y = place.EAST, place.NORTH
 BAY, SOUTH = 8000, 1000
 FETCH_TILE = 2000  # m, keeps each WFS reply under the 5000-record limit
 WFS_LIMIT = 5000

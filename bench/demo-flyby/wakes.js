@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import * as T from 'three';
 import {directLightGLSL} from './direct-light.js';
 import {FoamTrail} from '../../src/water/ocean/foam-trail.js';
@@ -96,7 +97,7 @@ export function makeWakes(renderer, scene, water, field, boats) {
          ${directLightGLSL}
          vec3 fxFog(vec3 c,vec3 p){
            vec3 source=flightLight.w>.5?uSkySun:uMoonDir;
-           vec2 drift=source.xz*((520.-p.y)/max(.08,source.y));
+           vec2 drift=source.xz*((${place.cloudBase}.-p.y)/max(.08,source.y));
            float lit=earthClouds?cloudBeam((p.xz+drift-flightWind)/8960.+.5,flightLight.xyz):1.;
            return c*(.44+.56*castLight(p,vec3(0.,1.,0.))*lit);
          }`,

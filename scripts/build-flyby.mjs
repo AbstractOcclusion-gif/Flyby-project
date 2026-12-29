@@ -2,6 +2,7 @@
 import {build} from 'esbuild';
 import {existsSync, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {dirname, resolve, extname} from 'node:path';
+import {overlay, PLACE} from './place-overlay.mjs';
 const bench = 'bench/demo-flyby';
 const text = (path) => readFileSync(path, 'utf8');
 const mime = {
@@ -32,7 +33,7 @@ const result = await build({
       name: 'flyby-assets',
       setup(b) {
         b.onLoad({filter: /demo-flyby\/(?:fleet|opel|walk-avatar)\.js$/}, (args) => ({
-          contents: text(args.path).replace(/['"](\/flyby\/[^'"]+\.glb)['"]/g, (_, name) =>
+          contents: overlay(text(args.path), args.path).replace(/['"](\/flyby\/[^'"]+\.glb)['"]/g, (_, name) =>
             JSON.stringify(existsSync('private-assets' + name) ? embed('private-assets' + name) : name),
           ),
         }));
@@ -49,9 +50,9 @@ const result = await build({
           };
         });
         b.onLoad(
-          {filter: /demo-flyby.*\.js$|vehicle\/suv\.js$|character\/character\.js$|prefabs\.js$|puff-config\.js$|\/cumulus\.js$/},
+          {filter: /demo-flyby.*\.m?js$|vehicle\/suv\.js$|character\/character\.js$|prefabs\.js$|puff-config\.js$|\/cumulus\.js$/},
           (args) => ({
-            contents: text(args.path).replace(
+            contents: overlay(text(args.path), args.path).replace(
               /new URL\(\s*['"]([^'"]+)['"],\s*import.meta.url\s*\)(?:\.href)?/g,
               (_, name) =>
                 name.endsWith('/light.rgba.gz') ? 'null' : JSON.stringify(embed(resolve(dirname(args.path), name))),
@@ -82,4 +83,4 @@ const html = text(bench + '/index.html')
   );
 if (!html.includes('base64,') || html.includes('src="./main.js"')) throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
-writeFileSync('dist/Flyby.html', html);
+writeFileSync(`dist/Flyby${PLACE ? '-' + PLACE : ''}.html`, html);

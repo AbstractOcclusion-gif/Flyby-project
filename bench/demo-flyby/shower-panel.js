@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {windFront} from './gust.js';
 import {MathUtils, Vector4} from 'three';
 import {moisture} from './wetness.js';
@@ -155,7 +156,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       local.gust = effects.value.w
         ? track.gust *
           windFront(field.cell, p.x, p.z, field.time, effects.value.w) *
-          (1 - MathUtils.smoothstep(p.y, 520, 790))
+          (1 - MathUtils.smoothstep(p.y, place.cloudBase, place.cloudBase + 270))
         : local.gust * weather.scales.wind;
       local.wind = weather.wind + local.gust;
       local.windHeading = weather.windHeading;

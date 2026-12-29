@@ -1,6 +1,6 @@
+import {place} from './place.js';
 import * as T from 'three';
 import {loadJolt} from './drive.js';
-import {starts} from './drive-road.js';
 import {createWalkPhysics} from './walk-physics.js';
 import {createWalkSolids} from './walk-solids.js';
 import {GROUND} from './walk-ground.js';
@@ -12,18 +12,11 @@ import {createTouchControls} from '../kit/touch-controls.js';
 import {TRAVERSAL_PLAYER as PLAYER} from '../kit/traversal-movement.js';
 import {shortestTurn} from '../../src/character/angles.js';
 
-// Collioure on foot (F01 to F03). The kit's character controller on ground tiles
+// The place on foot (F01 to F03). The kit's character controller on ground tiles
 // loaded around the walker, the traversal demo's follow camera, the kit's
 // stick and a Jump button. main.js runs it through the same hooks as a drive.
 
-// Where a walk can start, each on a mapped road and clear of buildings: the
-// drive's own starts, and a hill road above the town (x, z in m, heading in rad).
-export const WALK_STARTS = {
-  harbour: starts.bay,
-  houses: starts.lane,
-  coast: starts.coast,
-  hill: {x: -1362, z: 382, heading: Math.PI / 2},
-};
+export const WALK_STARTS = place.walks;
 // The traversal demo's view: angles in rad, arm and aim height in m, fov in degrees.
 const VIEW = {yaw: 0, pitch: 0.38, distance: 4.2, height: 1.05, fov: 60};
 const NEAR = 0.1; // m, the camera's near plane at walking distance
@@ -56,7 +49,7 @@ export function startWalk({J, character, scene, scenery, camera, leave, close, s
     {signal} = lifetime;
   const soups = SOLID_MESHES.map((name) => scene.getObjectByName(name)?.geometry.attributes.position).filter(Boolean);
   const solids = createWalkSolids(scenery.buildings, soups, GROUND.cell * GROUND.cells);
-  const body = createWalkPhysics(J, scenery.ground, WALK_STARTS.harbour, solids),
+  const body = createWalkPhysics(J, scenery.ground, Object.values(WALK_STARTS)[0], solids),
     {controller, previous} = body;
   const walker = new T.Group();
   walker.add(character.model);

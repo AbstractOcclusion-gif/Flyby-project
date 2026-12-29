@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {planFrontage, quay} from './frontage-plan.js';
 import {skinFor, bareColour, packSkin} from './wall-skins.js';
 import {loadPacked} from './coast.js';
@@ -35,7 +36,7 @@ export const loadDistrict = async () =>
 // facts: four bytes per lot from scripts/bake-flyby-buildings.py.
 export function decodeDistrict(buffer, facts) {
   const a = new Int16Array(buffer);
-  if (a[0] !== 8 || a[1] !== 6548) throw Error('Invalid BD TOPO district');
+  if (a[0] !== 8 || a[1] !== place.lots) throw Error('Invalid BD TOPO district');
   let i = 2;
   const records = [];
   for (let n = 0; n < a[1]; n++) {

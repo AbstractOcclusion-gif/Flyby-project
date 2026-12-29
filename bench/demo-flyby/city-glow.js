@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {DataTexture, RGFormat, LinearFilter} from 'three';
 import {BAY, SOUTH, loadPacked} from './coast.js';
 
@@ -16,7 +17,7 @@ vec3 underCloud(vec3 at, float opacity, float path, float above){
  vec2 flux=textureLod(townUplight,uv,0.).rg;
  float high=smoothstep(540.,1420.,at.y);
  float source=mix(flux.r,flux.g,.18+.82*high)*(1.-smoothstep(.41,.5,rim));
- float lift=1./(1.+max(0.,at.y-520.)*.00175);
+ float lift=1./(1.+max(0.,at.y-${place.cloudBase}.)*.00175);
  float through=mix(.28+.72*opacity,.08+.58*(1.-opacity),above);
  float embedded=mix(.18,1.,smoothstep(15.,315.,path));
  vec3 amber=mix(vec3(1.,.405,.137),vec3(1.,.55,.29),high);

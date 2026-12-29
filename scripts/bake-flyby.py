@@ -18,8 +18,9 @@ from scipy import ndimage as nd
 from terrasketch.config import TerraSketchConfig
 from terrasketch.ingest.elevation_parser import ElevationData
 from terrasketch.transform.heightmap import process_heightmap
+import flyby_place as place
 
-OUT = Path(__file__).resolve().parents[1] / "bench/demo-flyby/assets"
+OUT = place.ASSETS
 WGS = Transformer.from_crs(2154, 4326, always_xy=True)
 SIZE = 1024
 BASE = -64
@@ -27,19 +28,9 @@ SCALE = 32
 N = 2048
 
 
-# Small, overlapping WFS queries stay under TerraSketch's 5000-record limit.
-DISTRICTS = {
-    "collioure": (705000, 6157400, 708100, 6159800),
-    "port": (708100, 6155000, 710900, 6159800),
-    "west": (703000, 6154500, 705000, 6162000),
-    "south": (705000, 6154000, 708100, 6157400),
-    "north": (705000, 6159800, 708100, 6162000),
-}
-
-
 def houses(result):
     features = {}
-    for district, bounds in DISTRICTS.items():
+    for district, bounds in place.DISTRICTS.items():
         path = Path(district) / "bdtopo_buildings_raw.geojson"
         data = (
             json.loads(path.read_text(encoding="utf-8"))
@@ -57,8 +48,8 @@ def houses(result):
     solids = build_building_solids(
         buildings,
         result.array,
-        703000,
-        6154000,
+        place.WEST,
+        place.BOTTOM,
         8000,
         8000,
         result.min_meters,
@@ -89,11 +80,12 @@ def houses(result):
         wall = solid.eave_y - solid.floor_y
         rise = solid.ridge_y - solid.eave_y
         # Preserve non-rectangular curtain walls, buttresses and large courtyard blocks.
-        town = math.hypot(x - 4000, y - 4550) < 940
+        cx, cz, radius = place.TOWN
+        town = math.hypot(x - 4000 - cx, y - 5000 + cz) < radius
         if town and (length > 46 or solid.nature in ("Château", "Eglise")):
             kind = (
                 "fort"
-                if solid.nature == "Château"
+                if solid.nature == "Château" and place.COAST
                 else "church" if solid.nature == "Eglise" else "block"
             )
             landmarks.append(
@@ -165,10 +157,14 @@ def make(name, extent, image, pixels):
         raw = src.read(1)
         assert raw.shape == (N, N) and bounds.right - bounds.left == extent
     cell = extent / N
-    if name == "region":
+    if name == "region" and place.COAST:
         missing = (raw < -10) & (np.arange(N)[:, None] > 1270)
         filler = border(bounds)
         raw[missing] = filler[missing]
+    if not place.COAST:
+        # A few voids at tile joins take the nearest measured height.
+        near = nd.distance_transform_edt(raw < -10, return_distances=False, return_indices=True)
+        raw = raw[tuple(near)]
     # The sea has both NODATA and shallow negative cells. A separate distance
     # channel describes a synthetic shelf. Keep inland depressions above ocean.
     candidates = raw <= 0.06
@@ -178,7 +174,7 @@ def make(name, extent, image, pixels):
     land = ~sea
     shore = nd.distance_transform_edt(sea) * cell
     h = np.where(land, np.maximum(raw, 1.3), -np.minimum(42, 1.5 + shore * 0.19))
-    if name == "region":
+    if name == "region" and place.COAST:
         # Taper the outer flight boundary into the infinite ocean.
         d = np.minimum(np.arange(N), np.arange(N)[::-1]) * cell
         # Break up the artificial outer coastline instead of drawing a rectangle.
@@ -217,7 +213,7 @@ def make(name, extent, image, pixels):
         .resize((pixels, pixels), Image.Resampling.LANCZOS)
     )
     rgb = np.asarray(im).copy()
-    if name == "region":
+    if name == "region" and place.COAST:
         # The ortho also stops at the border. Continue with shaded natural ground.
         y, x = np.indices((pixels, pixels), dtype=np.float32)
         blank = (rgb.min(axis=2) > 236) & (y > pixels * 0.64)
@@ -242,9 +238,10 @@ def download():
             urlretrieve(url, name)
 
     wms = "https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+    half = 16000
     for name, bounds, size, photo in [
-        ("region", "691000,6143000,723000,6175000", 3072, "region.jpg"),
-        ("bay", "703000,6154000,711000,6162000", 4096, "bayfull.jpg"),
+        ("region", f"{place.EAST-half},{place.NORTH-half},{place.EAST+half},{place.NORTH+half}", 3072, "region.jpg"),
+        ("bay", f"{place.WEST},{place.BOTTOM},{place.WEST+place.SQUARE},{place.TOP}", 4096, "bayfull.jpg"),
     ]:
         params = f"&STYLES=&CRS=EPSG:2154&BBOX={bounds}"
         get(
@@ -261,7 +258,7 @@ def download():
             + params
             + f"&WIDTH={size}&HEIGHT={size}&FORMAT=image/jpeg",
         )
-    for east in (2, 3):
+    for east in (2, 3) if place.COAST else ():
         file = f"N42E00{east}.hgt.gz"
         get(file, "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N42/" + file)
 

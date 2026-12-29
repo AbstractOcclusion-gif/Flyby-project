@@ -2,7 +2,8 @@
 // reordered lots or a new outline. Observations are bay counts, not licences
 // to draw generic residential windows across adjoining party walls.
 // See COLLIOURE.md for Panoramax photo IDs, provenance and uncertainties.
-export const quay = new Map([
+import {place} from './place.js';
+const counted = [
   [
     2012,
     [
@@ -15,7 +16,8 @@ export const quay = new Map([
   [2440, [[-30.6, 462, 1]]],
   [2214, [[-219, 394.8, 3]]],
   [2212, [[-227.5, 413.6, 3]]],
-]);
+];
+export const quay = new Map(place.coast ? counted : []);
 // Wall colour, storeys and joinery colour read on the same photos.
 // 2012 has four full levels on the canal and a small attic under the gable.
 const painted = new Map([

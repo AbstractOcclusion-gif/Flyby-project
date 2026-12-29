@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import * as T from 'three';
 import outlines from './assets/landmarks.json' with {type: 'json'};
 
@@ -34,39 +35,41 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
     buildings?.box(x, z, base, w, h, d, yaw);
     add(new T.BoxGeometry(w, h, d), x, base + h / 2, z, color, yaw);
   }
-  // Fortified seaward bastions and a tiled hall behind the curtain wall.
-  for (const [x, z, yaw, top] of [
-    [-18, 519, -0.51, 40],
-    [29, 549, -0.46, 33],
-    [-6, 604, 1.05, 39],
-  ]) {
-    box(x, z, 1, 16, top - 1, 13, yaw, [...stone, 2]);
-    box(x, z, top, 17, 1, 14, yaw, [...trim, 0]);
-    for (let i = -2; i <= 2; i++) {
-      box(x + Math.cos(yaw) * i * 3.4, z - Math.sin(yaw) * i * 3.4, top + 1, 2.1, 1.3, 14, yaw, [...stone, 0]);
+  if (place.coast) {
+    // Fortified seaward bastions and a tiled hall behind the curtain wall.
+    for (const [x, z, yaw, top] of [
+      [-18, 519, -0.51, 40],
+      [29, 549, -0.46, 33],
+      [-6, 604, 1.05, 39],
+    ]) {
+      box(x, z, 1, 16, top - 1, 13, yaw, [...stone, 2]);
+      box(x, z, top, 17, 1, 14, yaw, [...trim, 0]);
+      for (let i = -2; i <= 2; i++) {
+        box(x + Math.cos(yaw) * i * 3.4, z - Math.sin(yaw) * i * 3.4, top + 1, 2.1, 1.3, 14, yaw, [...stone, 0]);
+      }
     }
+    box(-13, 546, 16, 51, 21, 15, -0.18, [0.47, 0.31, 0.19, 2]);
+    box(-13, 546, 37, 52, 1, 16, -0.18, [...brick, 0]);
+    // Church by the jetty. The cylindrical tower sits at the tip of its footprint.
+    const nave = new T.Shape([new T.Vector2(-10, 0), new T.Vector2(10, 0), new T.Vector2(0, 5)]);
+    const roof = new T.ExtrudeGeometry(nave, {depth: 38, bevelEnabled: false}).translate(0, 0, -19);
+    buildings?.box(115, 343, 13, 16, 4, 38, Math.PI / 2 - 0.55);
+    buildings?.box(124, 369, -5, 10.6, 35, 10.6, 0);
+    add(roof, 115, 13, 343, [...brick, 0], Math.PI / 2 - 0.55);
+    function tower(y, h, a, b, color) {
+      add(new T.CylinderGeometry(a, b, h, 16), 124, y + h / 2, 369, [...color, 0]);
+    }
+    tower(-5, 25, 5.3, 6.6, [0.52, 0.278, 0.154]);
+    tower(18, 1, 5.8, 5.8, trim);
+    tower(19, 5.5, 5, 5, [0.68, 0.481, 0.296]);
+    for (let j = 0; j < 10; j++) {
+      const t = (j * Math.PI) / 5;
+      box(124 + 4.9 * Math.sin(t), 369 + 4.9 * Math.cos(t), 19.6, 1.44, 3.8, 0.51, t, [0.027, 0.017, 0.013, 0]);
+    }
+    tower(24, 1, 5.7, 5.7, trim);
+    add(new T.SphereGeometry(5.2, 16, 6, 0, 2 * Math.PI, 0, Math.PI / 2), 124, 25, 369, [0.78, 0.245, 0.031, 0]);
+    tower(30, 2, 0.14, 0.33, trim);
   }
-  box(-13, 546, 16, 51, 21, 15, -0.18, [0.47, 0.31, 0.19, 2]);
-  box(-13, 546, 37, 52, 1, 16, -0.18, [...brick, 0]);
-  // Church by the jetty. The cylindrical tower sits at the tip of its footprint.
-  const nave = new T.Shape([new T.Vector2(-10, 0), new T.Vector2(10, 0), new T.Vector2(0, 5)]);
-  const roof = new T.ExtrudeGeometry(nave, {depth: 38, bevelEnabled: false}).translate(0, 0, -19);
-  buildings?.box(115, 343, 13, 16, 4, 38, Math.PI / 2 - 0.55);
-  buildings?.box(124, 369, -5, 10.6, 35, 10.6, 0);
-  add(roof, 115, 13, 343, [...brick, 0], Math.PI / 2 - 0.55);
-  function tower(y, h, a, b, color) {
-    add(new T.CylinderGeometry(a, b, h, 16), 124, y + h / 2, 369, [...color, 0]);
-  }
-  tower(-5, 25, 5.3, 6.6, [0.52, 0.278, 0.154]);
-  tower(18, 1, 5.8, 5.8, trim);
-  tower(19, 5.5, 5, 5, [0.68, 0.481, 0.296]);
-  for (let j = 0; j < 10; j++) {
-    const t = (j * Math.PI) / 5;
-    box(124 + 4.9 * Math.sin(t), 369 + 4.9 * Math.cos(t), 19.6, 1.44, 3.8, 0.51, t, [0.027, 0.017, 0.013, 0]);
-  }
-  tower(24, 1, 5.7, 5.7, trim);
-  add(new T.SphereGeometry(5.2, 16, 6, 0, 2 * Math.PI, 0, Math.PI / 2), 124, 25, 369, [0.78, 0.245, 0.031, 0]);
-  tower(30, 2, 0.14, 0.33, trim);
   const geo = new T.BufferGeometry();
   for (const [name, arr, width] of [
     ['position', positions, 3],

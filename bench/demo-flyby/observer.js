@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {Matrix3, Vector3, MathUtils} from 'three';
 
 // Universe's equatorial J2000 frame to Flyby's east, up, south. The site
@@ -5,8 +6,7 @@ import {Matrix3, Vector3, MathUtils} from 'three';
 const rad = Math.PI / 180,
   sin = (a) => Math.sin(a * rad),
   cos = (a) => Math.cos(a * rad);
-const latitude = 42.526,
-  longitude = 3.085;
+const {latitude, longitude} = place.observer;
 const north = sin(latitude),
   eastPlane = cos(latitude);
 export function observerAt(ms, out = new Matrix3()) {

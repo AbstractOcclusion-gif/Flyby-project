@@ -1,5 +1,7 @@
 import fits from './assets/rows.json' with {type: 'json'};
 import {BAY, SOUTH, loadPacked} from './coast.js';
+import {place} from './place.js';
+import {loadTrees} from './canopy.js';
 import {hash2} from '../../src/core/hash.js';
 import {SRGBColorSpace, TextureLoader} from 'three';
 
@@ -75,7 +77,7 @@ export function decodeCover(bytes, crownBytes, loneBytes) {
 
 export async function loadCover() {
   const loader = new TextureLoader();
-  const [data, oak, bush, pine, peaks, lone, sprigs, meadow] = await Promise.all([
+  const [data, oak, bush, pine, peaks, lone, sprigs, meadow, trees] = await Promise.all([
     loadPacked(new URL('./assets/cover.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/oak-views.png', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bush-views.png', import.meta.url).href),
@@ -84,11 +86,13 @@ export async function loadCover() {
     loadPacked(new URL('./assets/lone-plants.gz', import.meta.url)),
     loader.loadAsync(new URL('./assets/sprigs.webp', import.meta.url).href),
     loader.loadAsync(new URL('./assets/meadow.webp', import.meta.url).href),
+    place.trees && loadTrees(loader),
   ]);
   sprigs.colorSpace = meadow.colorSpace = SRGBColorSpace;
   return {
     sprigs,
     meadow,
+    trees,
     livingGrass: true,
     terracePhotos: true,
     plantVariety: true,
@@ -113,6 +117,7 @@ export async function loadCover() {
       pine.dispose();
       sprigs.dispose();
       meadow.dispose();
+      trees?.dispose();
     },
   };
 }

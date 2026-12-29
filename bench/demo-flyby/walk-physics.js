@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {createJoltHost, createFixedStep} from '../../src/core/index.js';
 import {createCharacterController} from '../../src/character/index.js';
 import {TRAVERSAL_GRAVITY, TRAVERSAL_PLAYER} from '../kit/traversal-movement.js';
@@ -8,7 +9,7 @@ import {createWalkGround} from './walk-ground.js';
 const PLACE = {above: 0.3, under: 2};
 // m. The sea: the level its waves average, which they keep to at the shore
 // where they are damped out, and the depth at the feet a walker turns back at.
-export const SEA = {level: 0, deep: 1.3};
+export const SEA = {level: place.coast ? 0 : -Infinity, deep: 1.3};
 // Ground under a foot: looked for from `above` to `below` the foot (m); a
 // surface steeper than `slope` (its normal's Y) does not count.
 const FOOT = {above: 0.45, below: 0.5, slope: 0.65};

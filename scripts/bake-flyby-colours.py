@@ -16,16 +16,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.spatial import cKDTree
 
-ASSETS = Path(__file__).resolve().parents[1] / 'bench/demo-flyby/assets'
+import flyby_place as place
+
+ASSETS = place.ASSETS
 # Same 8 km bay and Lambert-93 origin as bake-flyby.py, with Z increasing south.
-EAST, NORTH, TILE = 707000, 6159000, 800
-DISTRICTS = {
-    'collioure': (705000, 6157400, 708100, 6159800),
-    'port': (708100, 6155000, 710900, 6159800),
-    'west': (703000, 6154500, 705000, 6162000),
-    'south': (705000, 6154000, 708100, 6157400),
-    'north': (705000, 6159800, 708100, 6162000),
-}
+EAST, NORTH, TILE = place.EAST, place.NORTH, 800
+DISTRICTS = place.DISTRICTS
 raw = (ASSETS / 'buildings.bin').read_bytes()
 lots = np.frombuffer(raw, '<i2').reshape(-1, 8) / [4, 4, 10, 10, 10, 10, 10000, 10]
 tiles = {}
@@ -69,7 +65,7 @@ def raster(cell):
     u, v = cell
     # Keep a 9 m rim for buildings spanning a seam. Dense areas at 20 cm per
     # requested pixel, scattered buildings at 40 cm.
-    span = 4090 if len(tiles[cell]) >= 65 else 2045
+    span = 4090 if len(tiles.get(cell, ())) >= 65 else 2045
     west, north = EAST + u * TILE, NORTH - v * TILE
     bbox = f'{west-9},{north-TILE-9},{west+TILE+9},{north+9}'
     url = ('https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap'
@@ -174,7 +170,7 @@ def descriptors(lot, attrs, sample, stats):
     levels = attrs.get('nombre_d_etages') or 0
     use = attrs.get('usage_1')
     industrial = use in ('Industriel', 'Agricole') or (w*d > 470 and h < 8)
-    historic = (x/540)**2 + ((z-540)/610)**2 < 1 or ((x-1830)/520)**2 + ((z-1380)/600)**2 < 1
+    historic = place.COAST and ((x/540)**2 + ((z-540)/610)**2 < 1 or ((x-1830)/520)**2 + ((z-1380)/600)**2 < 1)
     stone = '1' in walls or '2' in walls
     if levels and 2.15 < h/levels < 4.65:
         stats['storeys'] += 1
@@ -205,7 +201,7 @@ def descriptors(lot, attrs, sample, stats):
         pigment = .82*pigment + .18*np.array([186, 98, 68])
     grand = w > 19 or levels >= 5
     vivid = historic and not grand and rng.random() < .81
-    wall, trim = PAIRS[rng.integers(6, len(PAIRS)) if vivid else rng.integers(0, 6 if grand else 12)]
+    wall, trim = PAIRS[rng.integers(6, len(PAIRS)) if vivid else rng.integers(0, 6 if grand or not place.COAST else 12)]
     finish = 0  # limewash
     if industrial:
         finish = 3
@@ -249,19 +245,20 @@ def harbour():
     # Each source square maps to a 1024 px quadrant of this north-first inset.
     size = 2048
     photo = Image.new('RGB', (size, size))
-    for u in (-1, 0):
+    west, north = (place.CLOSE_UP[0]//TILE-1, place.CLOSE_UP[1]//TILE-1)
+    for u in (0, 1):
         for v in (0, 1):
-            with Image.open(raster((u, v))) as img:
+            with Image.open(raster((west+u, north+v))) as img:
                 pad = round(img.width * 9 / (TILE+18))
                 square = img.crop((pad, pad, img.width-pad, img.height-pad))
                 photo.paste(square.resize((size//2, size//2), Image.Resampling.LANCZOS),
-                            ((u+1)*size//2, v*size//2))
+                            (u*size//2, v*size//2))
     photo = ImageEnhance.Color(photo).enhance(1.22)
     mask = Image.new('L', photo.size)
     draw = ImageDraw.Draw(mask)
 
     def stamp(ring):
-        draw.polygon([tuple(p) for p in (ring+[TILE, 0])*(size/(2*TILE))], fill=255)
+        draw.polygon([tuple(p) for p in (ring-np.array([west, north])*TILE)*(size/(2*TILE))], fill=255)
 
     for lot in lots:
         stamp(corners(lot))

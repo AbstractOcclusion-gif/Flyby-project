@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {moistureGLSL} from './wetness.js';
 // Shared ground footprint. Zero strength restores the underlying weather preset.
 export const showerSurface = /* glsl */ `
@@ -109,7 +110,7 @@ export function attachShower(volume, cell) {
     if(shower.w<=0.)return;
     float rainDepth;
     vec4 rain=rainLayer(cameraWorld[3].xyz,lowDir,lowLimit,flightLight.w,rainDepth);
-    float above=smoothstep(520.,700.,cameraWorld[3].y);
+    float above=smoothstep(${place.cloudBase}.,${place.cloudBase + 180}.,cameraWorld[3].y);
     float weight=(1.-rain.a)*mix(1.,gl_FragColor.a,above);
     hit.r=mix(hit.r,rainDepth/range,weight);
     vec3 sheet=rain.rgb;

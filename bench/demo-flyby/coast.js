@@ -1,5 +1,6 @@
 // Two north-first TerraSketch grids in EPSG:2154. The world origin is
 // (707000,6159000) m. Positive Z points south, as on the flight radar.
+import {place} from './place.js';
 const SIZE = 1024,
   COUNT = SIZE * SIZE,
   FLOOR = -64,
@@ -46,7 +47,8 @@ export function decodeCoast(data, cuts) {
   const outer = grid(data, 0, REGION),
     inner = grid(data, COUNT * 3, BAY, cuts);
   function heightAt(x, z) {
-    if (Math.max(Math.abs(x), Math.abs(z)) >= REGION / 2) return -42;
+    // The sea starts at the region's rim. Inland its edge carries on, far in the haze.
+    if (place.coast && Math.max(Math.abs(x), Math.abs(z)) >= REGION / 2) return -42;
     const r = Math.max(Math.abs(x), Math.abs(z - SOUTH));
     if (r >= BAY / 2) return outer.at(x, z);
     const near = inner.at(x, z - SOUTH);

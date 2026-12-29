@@ -10,8 +10,10 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
+import flyby_place as place
+
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / 'bench/demo-flyby/assets'
+ASSETS = place.ASSETS
 SIDE = 1000
 STEP = 8  # metres per texel
 RELIEF = 512
@@ -118,4 +120,5 @@ def surface_array():
 
 if __name__ == '__main__':
     material_map()
-    surface_array()
+    if place.COAST:  # the textures are shared by every place
+        surface_array()

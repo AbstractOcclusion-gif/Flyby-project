@@ -21,6 +21,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 [hidden],
+.inland [data-coast],
 .hidden .hud,
 .hidden .touch-controls {
   display: none !important;

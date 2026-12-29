@@ -9,7 +9,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/build-flyby.mjs",
     "site": "vite build",
-    "test": "node --test tests/demo-flyby/*.test.js"
+    "test": "node --test tests/demo-flyby/*.test.js",
+    "test:lacabarede": "PLACE=lacabarede node --import ./tests/place-hook.mjs --test tests/places/*.test.js"
   },
   "dependencies": {
     "cannon-es": "0.20.0",

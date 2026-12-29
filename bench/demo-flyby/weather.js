@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {attachCityGlow} from './city-glow.js';
 import {CLEAR_WIND} from './sea-state.js';
 import {makeCover, attachSky, sunlight} from './light.js';
@@ -105,7 +106,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal, loca
       flySmoothing: 0.78,
       density: 0.016,
       detail: 0.29,
-      bottom: 520,
+      bottom: place.cloudBase,
       thickness: 2304 / 1.35,
       brightness: 5,
       ambient: 1,

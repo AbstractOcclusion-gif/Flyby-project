@@ -11,6 +11,8 @@ from scipy.spatial import cKDTree
 import shapely as sh
 from shapely.ops import split
 
+import flyby_place as place
+
 kit = importlib.import_module('bake-flyby-cover')
 ASSETS = kit.ASSETS
 USES = ['Indifférencié', 'Résidentiel', 'Commercial et services', 'Industriel',
@@ -34,7 +36,8 @@ def district(box):
 
 
 def survey():
-    boxes = [(w, n-2000, w+2000, n) for w in range(703000, 711000, 2000) for n in range(6156000, 6164000, 2000)]
+    boxes = [(w, n-2000, w+2000, n) for w in range(place.WEST, place.WEST+place.SQUARE, 2000)
+             for n in range(place.BOTTOM+2000, place.TOP+2000, 2000)]
     with kit.ThreadPoolExecutor(3) as pool:
         unique = {f['properties']['cleabs']: f for batch in pool.map(district, boxes) for f in batch}
     features = [unique[k] for k in sorted(unique)]
@@ -42,7 +45,7 @@ def survey():
     if not np.all(sh.get_num_geometries(polygons) == 1):
         raise ValueError('Review new multipart buildings before baking')
     polygons = sh.get_geometry(polygons, 0)
-    polygons = sh.transform(polygons, lambda xy: np.round((xy-[707000, 6159000])*[1, -1], 1))
+    polygons = sh.transform(polygons, lambda xy: np.round((xy-[place.EAST, place.NORTH])*[1, -1], 1))
     return polygons, [f['properties'] for f in features]
 
 

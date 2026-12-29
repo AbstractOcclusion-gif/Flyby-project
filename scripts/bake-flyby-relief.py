@@ -8,10 +8,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
+import flyby_place as place
+
 kit = importlib.import_module('bake-flyby-cover')
 assets = kit.ASSETS
 step = 1.5
-x0, z0 = -2001, -1000.5
+x0, z0 = -2001, -step*place.RELIEF_ROWS
 width, height = 3335, 2668
 shape = height, width
 
@@ -30,11 +32,13 @@ def sample_mnt():
     keys = sorted(kit.CORE - {'0707-6160', '0708-6160'})
     for key in keys:
         east, north = (int(v)*1000 for v in key.split('-'))
+        i, j = int((east-place.EAST-x0)*2), int((place.NORTH-north-z0)*2)
+        if i < 0 or j < 0 or i+2000 > grid.shape[1] or j+2000 > grid.shape[0]:
+            continue
         with Image.open(kit.fetch('MNT_'+key+'.tif', tiles[key])) as tile:
             assert tile.size == (2000, 2000)
             assert tile.tag_v2[33922][3:5] == (east-.25, north+.25)
             assert tile.tag_v2[33550][:2] == (.5, .5)
-            i, j = int((east-707000-x0)*2), int((6159000-north-z0)*2)
             grid[j:j+2000, i:i+2000] = np.asarray(tile)
     good = np.isfinite(grid) & (grid > -10) & (grid < 1000)
     # No perturbation near an unmeasured pixel, including coastal voids.

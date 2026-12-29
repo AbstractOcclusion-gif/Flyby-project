@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {loadPacked} from './coast.js';
 
 // Mirrors scripts/bake-flyby-relief.py. Each coarser ring is on this same
@@ -5,11 +6,18 @@ import {loadPacked} from './coast.js';
 const STEP = 1.5,
   WIDTH = 3335,
   HEIGHT = 2668,
-  AREA = WIDTH * HEIGHT;
-export const reliefBounds = {minX: -2001, minZ: -1000.5, maxX: 3000, maxZ: 3000};
+  AREA = WIDTH * HEIGHT,
+  WEST = 1334, // cells from the origin to the west edge
+  NORTH = place.reliefRows;
+export const reliefBounds = {
+  minX: -WEST * STEP,
+  minZ: -NORTH * STEP,
+  maxX: (WIDTH - 1 - WEST) * STEP,
+  maxZ: (HEIGHT - 1 - NORTH) * STEP,
+};
 function index(x, z) {
-  const i = Math.round(x / STEP) + 1334,
-    j = Math.round(z / STEP) + 667;
+  const i = Math.round(x / STEP) + WEST,
+    j = Math.round(z / STEP) + NORTH;
   return i < 0 || j < 0 || i >= WIDTH || j >= HEIGHT ? -1 : i + j * WIDTH;
 }
 export function decodeRelief(buffer) {

@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {Vector3 as V, MathUtils as M} from 'three';
 import {shelfDistance} from './shower.js';
 const {clamp, smoothstep: S, lerp: L, damp} = M;
@@ -101,7 +102,7 @@ export class Atmosphere {
   }
   // Mirror the close-range march including the three scales of advected curl.
   density(X, Y, Z, time, detail = 1, coarse = false) {
-    const h = (Y - 520) / 2304;
+    const h = (Y - place.cloudBase) / 2304;
     if ((this.amount <= 0 && !this.shower?.w) || h <= 0 || h >= 1) return 0;
     const x = X - this.wind.x,
       y = Y,
@@ -155,12 +156,12 @@ export class Atmosphere {
     if (pos.y > 2824 || !this.amount) return 1;
     let x = pos.x - this.wind.x,
       z = pos.z - this.wind.y;
-    if (pos.y < 520) {
-      const dy = (520 - pos.y) / Math.max(0.08, direction.y);
+    if (pos.y < place.cloudBase) {
+      const dy = (place.cloudBase - pos.y) / Math.max(0.08, direction.y);
       x += direction.x * dy;
       z += direction.z * dy;
     }
-    this.field(data, 112, 36, x, z, (pos.y - 520) / 2304);
+    this.field(data, 112, 36, x, z, (pos.y - place.cloudBase) / 2304);
     const rank = weights.x * c[0] + weights.y * c[1] + weights.z * c[2];
     return 1 - 0.97 * S(rank * 1030 - 720 - this.cut, -28, 59);
   }

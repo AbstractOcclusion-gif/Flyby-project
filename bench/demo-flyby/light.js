@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import * as T from 'three';
 import {createVolumetricLight} from '../../src/lighting/volumetric.js';
 
@@ -76,8 +77,8 @@ export function sunlight(renderer, view, volume, mapCover, streets) {
  float throughCloud(vec3 p){
    if(p.y>2824.||amount<=0.)return 1.;
    vec2 xz=p.xz-shift;
-   if(p.y<520.)xz+=uVolumeSunDirection.xz*((520.-p.y)/max(.08,uVolumeSunDirection.y));
-   vec4 rank=textureLod(shadeGrid,vec3(xz/8960.+.5,(p.y-520.)/2304.),0.);
+   if(p.y<${place.cloudBase}.)xz+=uVolumeSunDirection.xz*((${place.cloudBase}.-p.y)/max(.08,uVolumeSunDirection.y));
+   vec4 rank=textureLod(shadeGrid,vec3(xz/8960.+.5,(p.y-${place.cloudBase}.)/2304.),0.);
    float path=dot(rank.rgb,flightLight.xyz)*1030.-720.-cut;
    return 1.-.98*smoothstep(-26.,52.,path);
  }`,

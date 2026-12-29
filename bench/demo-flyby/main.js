@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {loadDistrict} from './district.js';
 import {loadRelief} from './relief.js';
 import {bindFullscreen} from './fullscreen.js';
@@ -12,7 +13,7 @@ import {bindLandscape, landscapeViews} from './landscape-panel.js';
 import {loadEzTree} from './ez-tree.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
-import {place, DURATION} from './fog-route.js';
+import {place as placeOnRoute, DURATION} from './fog-route.js';
 import {createLab} from './fog-lab.js';
 import {bindFog} from './fog-panel.js';
 import {bindWeather} from './weather-panel.js';
@@ -39,6 +40,7 @@ import {createTouchControls} from '../kit/touch-controls.js';
 import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
 import {createCrash} from './crash/index.js';
 import {approach, approaches} from './crash/approaches.js';
+import {inlandMenus} from './inland-menus.js';
 import './style.css';
 const $ = (id) => document.getElementById(id),
   {clamp, lerp, damp} = T.MathUtils,
@@ -72,6 +74,7 @@ function say(t) {
   noticeTimer = setTimeout(() => ($('msg').style.opacity = 0), 2300);
 }
 async function start() {
+  if (!place.coast) inlandMenus($, place);
   renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.debug.onShaderError = (gl, p, v, f) => {
@@ -302,7 +305,7 @@ async function start() {
     teleport('reset');
     close();
     tour = 0;
-    place(sim, 0);
+    placeOnRoute(sim, 0);
     run(true);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     $('takeOver').hidden = false;
@@ -324,7 +327,7 @@ async function start() {
   $('level').onclick = () => {
     if (!crash.active) return recovery(!recovering);
     if (trial) return launch(trial);
-    route('bay');
+    route(place.restart);
     run(true);
   };
   $('mapKey').onclick = () => {
@@ -695,7 +698,7 @@ async function start() {
   };
   function run(on) {
     if (on && inspecting) inspect(false);
-    if (down && on) route('bay');
+    if (down && on) route(place.restart);
     running = on;
     audio.sync();
     started = true;
@@ -723,7 +726,7 @@ async function start() {
     takeOver();
     pos.set(
       wind.x,
-      zone === 'top' ? 3100 : zone === 'core' ? 1510 : 1460,
+      place.cloudBase + (zone === 'top' ? 2580 : zone === 'core' ? 990 : 940),
       wind.y + (zone === 'core' ? 0 : zone === 'edge' ? 1300 : 3060),
     );
     air.reset();
@@ -783,7 +786,7 @@ async function start() {
   $('camera').onclick = switchCam;
   aircraft.bind(
     () => {
-      if (crash.active || down || landing.grounded) route('bay');
+      if (crash.active || down || landing.grounded) route(place.restart);
       takeOver();
       recovery(false);
       crash.select(aircraft.craft);
@@ -795,7 +798,7 @@ async function start() {
         cam = chase;
         orbit = 0.69;
         lift = 0.27;
-      } else if (sim.speed < 15) route('bay');
+      } else if (sim.speed < 15) route(place.restart);
       trial = null;
       if (!rustbornViews.includes(cam)) {
         cam = chase;
@@ -829,20 +832,8 @@ async function start() {
   function choose(group, pick) {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }
-  const routes = {
-    basin: [-3010, 365, 1800, -2.56],
-    valleys: [-2600, 420, 3560, -0.095],
-    overlook: [-325, 320, -625, -2.63],
-    dawn: [-640, 185, -540, -2.44],
-    bay: [990, 222, -135, 1.9],
-    cape: [4960, 158, 910, 1.94],
-    ridge: [-5340, 1130, 6140, -0.69],
-    town: [305, 83, 480, 1.39],
-    woods: [-1380, 141, 424, -0.18],
-    surf: [-344, 49, -250, 1.2],
-  };
   function route(id, intro = false) {
-    const [x, y, z, heading] = routes[id];
+    const [x, y, z, heading, view] = place.routes[id];
     const held = started && !running;
     teleport('reset');
     if (held) started = true;
@@ -854,23 +845,12 @@ async function start() {
     sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
     hoverStart();
     orbit = intro ? 0.23 : 0;
-    lift =
-      id === 'basin'
-        ? 0.285
-        : id === 'valleys'
-          ? 0.44
-          : id === 'overlook'
-            ? 0.37
-            : intro
-              ? 0.235
-              : id === 'town' || id === 'woods' || id === 'surf'
-                ? 0.38
-                : 0.265;
+    lift = view ?? (intro ? 0.235 : 0.265);
     rays.reset();
     volume.resetHistory();
     if (!intro) say($(id).textContent + ' · ' + y + ' m');
   }
-  for (const id of Object.keys(routes)) $(id).onclick = () => route(id, id === 'dawn' || id === 'basin');
+  for (const id of Object.keys(place.routes)) $(id).onclick = () => route(id, id === 'dawn' || id === place.intro);
   function practice(code) {
     if (code) {
       if (!aircraft.vehicle) {
@@ -1074,7 +1054,7 @@ async function start() {
 
     nightSky.before(animation);
     system.update(animation);
-    scenery.traffic.advance(animation);
+    scenery.traffic?.advance(animation);
     if (inspecting === 'canal') {
       camera.up.copy(up);
       camera.position.set(-45, 12, 499);
@@ -1152,7 +1132,7 @@ async function start() {
       if (tour !== null && (Math.abs(bank) + Math.abs(climb) > 0.13 || controls.yaw)) takeOver();
       if (tour !== null) {
         tour = Math.min(DURATION, tour + tick);
-        place(sim, tour);
+        placeOnRoute(sim, tour);
         air.update(sim, animation, env);
         if (tour === DURATION) takeOver();
       } else accumulator += tick * (crash.slow && $('slowImpact').checked ? 0.34 : 1);
@@ -1195,7 +1175,7 @@ async function start() {
             drag = null;
             document.body.classList.add('wreck');
             $('level').textContent = 'Retry';
-            $('level').title = trial ? 'Repeat this approach' : 'Restart above Collioure';
+            $('level').title = trial ? 'Repeat this approach' : 'Restart above ' + place.name;
             camera.fov = exteriorFov;
             camera.updateProjectionMatrix();
             rays.reset();
@@ -1518,7 +1498,7 @@ async function start() {
   };
   $('sunrise').click();
   document.querySelector('[data-w="cloudy 1"]').click();
-  route('basin', true);
+  route(place.intro, true);
   onLeave(() => {
     renderer.setAnimationLoop(null);
     drive?.dispose();

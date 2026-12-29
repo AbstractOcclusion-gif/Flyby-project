@@ -10,13 +10,16 @@ from urllib.request import urlopen
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, maximum_filter
+import flyby_place as place
 
-ASSETS = Path(__file__).resolve().parents[1] / 'bench/demo-flyby/assets'
-WEST, NORTH, SPAN = 703000, 6162000, 8000
+ASSETS = place.ASSETS
+WEST, NORTH, SPAN = place.WEST, place.TOP, place.SQUARE
 STEP = 2
 SIZE = SPAN // STEP
 # The central four by four km, excluding the sea where no tile was published.
 CORE = {f'{x:04}-{y}' for x in range(705, 709) for y in range(6157, 6161)} | {"0709-6157"}  # plus pine hillside
+if not place.COAST:
+    CORE = {f'{x // 1000:04}-{y // 1000}' for x in range(WEST, WEST+SPAN, 1000) for y in range(NORTH, NORTH-SPAN, -1000)}
 
 def fetch(name, url):
     path = Path(name)
@@ -106,7 +109,7 @@ def cover():
         sm=gaussian_filter(np.clip(raw,0,32),1.6)
         row,col=np.where((sm>=3.5)&(sm==maximum_filter(sm,13)))
         for r,c in zip(row,col):
-            px,pz=x*1000-707000+c*.5,6159000-y*1000+r*.5
+            px,pz=x*1000-place.EAST+c*.5,place.NORTH-y*1000+r*.5
             tag=zones[int((pz+3000)//2),int((px+4000)//2)]
             if not 16<=tag<24:
                 continue
@@ -121,12 +124,14 @@ def cover():
     # Retain hedge axes as quarter-metre world points, with a sentinel.
     lines=[]
     for f in vectors('BDTOPO_V3:haie'):
-        pts=[(round((x-707000)*4),round((6159000-y)*4)) for x,y,*_ in f['geometry']['coordinates']]
+        pts=[(round((x-place.EAST)*4),round((place.NORTH-y)*4)) for x,y,*_ in f['geometry']['coordinates']]
         if len(pts)>1:
             lines.extend(pts+[(-32768,0)])
     # Stand labels, not an inventory of individual trees.
     types={'Pin autre':1,'Conifères':1,'Mixte':2,'Chênes sempervirents':3,
            'Chênes décidus':4,'Châtaignier':5,'Hêtre':6}
+    if not place.COAST:
+        types |= {'Sapin, épicéa':1,'Douglas':1,'Pin sylvestre':1,'Pin laricio, pin noir':1,'Pins mélangés':1,"Pin d'Alep":1}
     stands=Image.new('L',(SIZE//2,SIZE//2))
     for f in vectors('LANDCOVER.FORESTINVENTORY.V2:formation_vegetale'):
         code=types.get(f['properties']['essence'])

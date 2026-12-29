@@ -1,3 +1,4 @@
+import {place} from './place.js';
 // Adapted from Đuro Jiří, Panoramax, 2026-02-15, CC BY-SA 4.0.
 // No building source keys survive the district bake. Use oriented endpoints
 // (centimetres) to detect a changed/reordered lot.
@@ -40,7 +41,7 @@ export const observations = [
   wall(1999, [-87.3, 469.8], [-76.4, 469.1], 4, [canal], {shutters: 'dark blue'}),
   wall(2440, [-36.2, 461.4], [-25.1, 462.5], 1, [reverse], {upper: true}),
 ];
-export const reviewedLots = new Set(observations.map((w) => w.lot));
+export const reviewedLots = new Set(place.coast ? observations.map((w) => w.lot) : []);
 export function matchWall(id, e) {
   const records = observations.filter((w) => w.lot === id);
   if (!records.length) return;

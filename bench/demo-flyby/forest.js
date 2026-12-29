@@ -12,8 +12,9 @@ import {hash2} from '../../src/core/hash.js';
 const TILE = 120,
   STEP = 12,
   REACH = 1160,
-  REFRESH = 32,
-  SINK = 0.8; // m, trunk foot below the ground
+  REFRESH = 32;
+export const SINK = 0.8, // m, trunk foot below the ground
+  NEAR_TREES = 112; // authored trees drawn at once
 // The authored oak shows far more wood than the generated tree, so its
 // trunk and boughs take the bark photo's own colour, at this brightness.
 const BARK = {light: 0.55};
@@ -155,7 +156,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
 }`;
 
-function batch(template, limit, near, uniforms, lighting) {
+export function batch(template, limit, near, uniforms, lighting) {
   const geo = new T.InstancedBufferGeometry();
   geo.setIndex(template.index);
   for (const [k, v] of Object.entries(template.attributes)) geo.setAttribute(k, v);
@@ -237,10 +238,10 @@ export function createForest(world, shared, lighting, water, oak, field, buildin
   const atlas = createVegetationAtlas(),
     canopy = crownCard(atlas);
   const uniforms = {...shared, leaves: {value: atlas}, clock: water.clock, chop: water.chop, heading: water.heading};
-  const generated = batch(leavedTreeGeometry(crown, 1, FREE_ATLAS_RECTS.leaf), 112, true, uniforms, lighting);
+  const generated = batch(leavedTreeGeometry(crown, 1, FREE_ATLAS_RECTS.leaf), NEAR_TREES, true, uniforms, lighting);
   const authored =
     oak &&
-    batch(oak.template, 112, true, {...uniforms, leaves: {value: oak.foliage}, bark: {value: oak.bark}}, lighting);
+    batch(oak.template, NEAR_TREES, true, {...uniforms, leaves: {value: oak.foliage}, bark: {value: oak.bark}}, lighting);
   const oakViews = {value: false},
     leaves = {value: canopy};
   const far = batch(new T.PlaneGeometry(2, 2), 9600, false, {...uniforms, leaves, oakViews}, lighting);

@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {createStreets, streetGLSL, streetCapacity} from './street-lights.js';
 import {lightRigGLSL} from '../../src/lighting/index.js';
 import {directLightGLSL} from './direct-light.js';
@@ -13,9 +14,10 @@ import {createLandmarks} from './landmarks.js';
 import * as T from 'three';
 import {createTerrainClipmap} from '../../src/terrain/clipmap.js';
 import {createForest} from './forest.js';
+import {createCanopy} from './canopy.js';
 import {createLivingGrass} from './living-grass.js';
 import {createSurf} from './surf.js';
-import {loadCoast} from './coast.js';
+import {gridGLSL, loadCoast} from './coast.js';
 import {shelfField} from './waterline.js';
 import {createBuildings} from './buildings.js';
 import {gradeStrip, createMarkings} from './airfield.js';
@@ -64,7 +66,7 @@ ${streetGLSL}
 vec3 illuminate(vec3 p,vec3 n,vec3 base,vec3 emission){
  float sun=flightLight.w;
  vec3 light= sun>.5?uSkySun:uMoonDir;
- vec2 proj=light.xz*max(0.,520.-p.y)/max(.08,light.y);
+ vec2 proj=light.xz*max(0.,${place.cloudBase}.-p.y)/max(.08,light.y);
  float lit=cloudBeam((p.xz+proj-flightWind)/8960.+.5,flightLight.xyz);
  float direct=castLight(p,n);
  lit*=direct;
@@ -120,18 +122,21 @@ const terrainShader = (networks, colours, lighting, detail) => `
 varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
 ${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
-${shelfField}
-${floorInspection}
+${place.coast ? shelfField + floorInspection : gridGLSL}
 ${lighting}
 ${detail?.glsl ?? noGroundDetailGLSL}
-${detail?.uniforms?.groundWeights ? beachGLSL : ''}
+${place.coast && detail?.uniforms?.groundWeights ? beachGLSL : ''}
 ${networks?.glsl ?? ''}
 ${detail?.relief ? stoneGLSL : ''}
 void main(){
- // The imagery includes the sea. In deep troughs a submerged triangle can
+ ${
+   place.coast
+     ? `// The imagery includes the sea. In deep troughs a submerged triangle can
  // otherwise draw the photographed surface above the moving one.
  bool underwater=site.y<=0. && shoreField(site.xz).x>0.;
- if(underwater&&!exposeBed)discard;
+ if(underwater&&!exposeBed)discard;`
+     : ''
+ }
  vec2 uv=detailUV(site.xz);
  groundRange=distance(cameraPosition,site);
  groundDx=dFdx(site.xz);
@@ -145,7 +150,7 @@ void main(){
    colours
      ? `
  if(trueColours){
-   vec2 harbour=site.xz/1600.+vec2(.5,0.);
+   vec2 harbour=(site.xz-vec2(${place.closeUp.x}.,${place.closeUp.z}.))/1600.+.5;
    float reach=max(abs(harbour.x-.5),abs(harbour.y-.5));
    if(reach<.5){
      float weight=1.-smoothstep(.41,.5,reach);
@@ -179,8 +184,8 @@ void main(){
  ${detail?.relief ? 'albedo=stoneSurface(albedo,site,normalize(slope),footprint);' : ''}
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
- ${detail?.uniforms?.groundWeights ? 'if(!exposeBed)albedo=washSand(albedo,site,groundRange,footprint);' : ''}
- if(underwater)albedo=depthBands(-site.y,slope,footprint);
+ ${place.coast && detail?.uniforms?.groundWeights ? 'if(!exposeBed)albedo=washSand(albedo,site,groundRange,footprint);' : ''}
+ ${place.coast ? 'if(underwater)albedo=depthBands(-site.y,slope,footprint);' : ''}
  // Aerial colours describe reflectance. Only the light rig casts street light onto terrain.
  gl_FragColor=vec4(illuminate(site,normalize(slope+vec3(groundBump.x,0.,groundBump.y)),albedo,vec3(0.)),1.);
  #include <tonemapping_fragment>
@@ -233,7 +238,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   // The original rasters, heights and UVs all start in the north.
   region.flipY = bay.flipY = false;
   Object.assign(water, seabed.uniforms);
-  const surf = await createSurf(water, world.size);
+  const surf = place.coast ? await createSurf(water, world.size) : null;
   const shared = {surveyOnly: {value: false}, ...fog, ...colours?.uniforms, ...sunlight?.uniforms};
   for (const key of [
     'uSkySun',
@@ -247,7 +252,8 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     'seaLight',
   ])
     shared[key] = water[key];
-  if (landing) gradeStrip(world);
+  const airfield = landing && place.coast;
+  if (airfield) gradeStrip(world);
   const illumination = water.shower ? makeLighting(true) : lighting;
   if (water.shower) for (const key of ['shower', 'showerTime', 'stormHit', 'stormFX']) shared[key] = water[key];
   const ground = (x, z) =>
@@ -272,9 +278,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
           ...shared,
           ...networks?.uniforms,
           ...detail?.uniforms,
-          ...surf.beachUniforms,
-          wideShelf: water.wideShelf,
-          bayShelf: water.bayShelf,
+          ...(surf && {...surf.beachUniforms, wideShelf: water.wideShelf, bayShelf: water.bayShelf}),
           regionPhoto: {value: region},
           bayPhoto: {value: bay},
           terrainMorph: field.morph ?? {value: new T.Vector4(0, 0, 1e6, 2e6)},
@@ -286,7 +290,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   // Depth-test land first so inland pixels skip expensive water shading.
   for (const ring of clip.rings) for (const mesh of ring.meshes) mesh.renderOrder = -2;
   const village = createVillage(new Int16Array(roofs), world, shared, illumination, buildings, colours);
-  const markings = landing ? createMarkings(scene, buildings.pads, shared, illumination) : null;
+  const markings = airfield ? createMarkings(scene, buildings.pads, shared, illumination) : null;
   const landmarks = createLandmarks(world, shared, illumination, buildings);
   // Static meshes use the protected N06 datum. Contact and vegetation
   // follow the triangles of the new near ring, including road shoulders.
@@ -297,7 +301,19 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const overhead =
     detail?.district && createOverhead(scene, shared, illumination, ground, buildings, utilityOptions);
   const cover = detail?.cover;
-  const forest = createForest(world, shared, illumination, water, oak, cover, buildings);
+  const forest = cover?.trees
+    ? createCanopy({
+        world,
+        shared,
+        lighting: illumination,
+        water,
+        oak,
+        field: cover,
+        buildings,
+        photo: bay,
+        budget: colours?.architecture?.budget,
+      })
+    : createForest(world, shared, illumination, water, oak, cover, buildings);
   const roadAt = (x, z, out) => world.driveNet?.sample(x, z, out) || networks.sample(x, z, out);
   const meadow =
     cover?.meadow &&
@@ -396,7 +412,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       forest.update(camera);
       plants?.update(camera, forest.roots);
       meadow?.update(camera);
-      surf.update(heights, foam);
+      surf?.update(heights, foam);
     },
     dispose() {
       streets.dispose();
@@ -412,7 +428,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       cover?.dispose();
       extra?.dispose();
       seabed.dispose();
-      surf.dispose();
+      surf?.dispose();
       region.dispose();
       bay.dispose();
       colours?.dispose();

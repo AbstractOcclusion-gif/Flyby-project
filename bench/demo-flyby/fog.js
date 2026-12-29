@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {Vector2, Vector3, Vector4, Color, MathUtils} from 'three';
 import {newClimate, updateClimate, bakeValleys, localMist} from './valley-climate.js';
 import {zoneUniforms, bakeZones, zoneStrength} from './fog-zones.js';
@@ -185,7 +186,7 @@ export function createFog(view, volume, wind, weather) {
       lastWind.copy(wind);
       u.fogShadowOffset.value
         .set(dir.x, dir.z)
-        .multiplyScalar((520 - v.y - v.z * 0.3) / Math.max(0.08, dir.y))
+        .multiplyScalar((place.cloudBase - v.y - v.z * 0.3) / Math.max(0.08, dir.y))
         .sub(wind);
       u.fogWeights.value.copy(f);
       tintBanks(u, {elevation: dir.y, dusk: d, day: f.w, tint: p.bankAmbientTint, storm, rain, flash});

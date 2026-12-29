@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {JERLOV} from '../../src/water/jerlov.js';
+import {place} from './place.js';
 import {BAY, SOUTH, loadPacked} from './coast.js';
 
 const SIDE = 1024,
@@ -37,20 +38,24 @@ export function bedSampler(bytes) {
   };
 }
 
+const bedSettings = () => ({
+  carvedBed: {value: true},
+  clearWater: {value: true},
+  bentLight: {value: true},
+  depthClarity: {value: 1.55},
+  exposeBed: {value: false},
+});
+// The same settings for the panel, with no floor behind them.
+const dryBed = () => ({uniforms: bedSettings(), attach() {}, dispose() {}});
+
 export async function makeSeabed() {
+  if (!place.coast) return dryBed();
   const bytes = new Uint8Array(await loadPacked(new URL('./assets/seabed.gz', import.meta.url)));
   const sample = bedSampler(bytes);
   const texture = new T.DataTexture(bytes, SIDE, SIDE);
   texture.minFilter = texture.magFilter = T.LinearFilter;
   texture.needsUpdate = true;
-  const uniforms = {
-    bottomMap: {value: texture},
-    carvedBed: {value: true},
-    clearWater: {value: true},
-    bentLight: {value: true},
-    depthClarity: {value: 1.55},
-    exposeBed: {value: false},
-  };
+  const uniforms = {bottomMap: {value: texture}, ...bedSettings()};
   return {
     uniforms,
     attach(world) {

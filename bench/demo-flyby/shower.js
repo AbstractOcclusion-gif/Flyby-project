@@ -1,5 +1,7 @@
+import {place} from './place.js';
 import {MathUtils, Vector4} from 'three';
 const {smoothstep: ramp} = MathUtils;
+const {cloudBase} = place;
 
 // An accelerated repeatable pass. Metres in Collioure's X/Z frame, seconds on the demo clock.
 // The core crosses the helipad halfway through the track. Dissolve at both ends, even for
@@ -20,7 +22,7 @@ export function createShower(anchor) {
     const x = (p.x - cell.x) * cell.z,
       z = (p.z - cell.y) * cell.z;
     const r2 = x * x + z * z;
-    const low = cell.w * (1 - ramp(p.y, 520, 790));
+    const low = cell.w * (1 - ramp(p.y, cloudBase, cloudBase + 270));
     out.rain = low * (1 - ramp(r2, 0.05, 1));
     out.shade = low * (1 - ramp(r2, 0.15, 2.25));
     // Outflow precedes the rain. Avoid an impulse at the leading edge.

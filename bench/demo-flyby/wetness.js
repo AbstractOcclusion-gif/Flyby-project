@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import {MathUtils} from 'three';
 import {track} from './shower.js';
 
@@ -58,7 +59,7 @@ if(water>.002){
  if(glint>.0001){
    glint*=castLight(site,N);
    if(guardGlints){
-     vec2 offset=uSkySun.xz*(max(0.,520.-site.y)/max(.08,uSkySun.y));
+     vec2 offset=uSkySun.xz*(max(0.,${place.cloudBase}.-site.y)/max(.08,uSkySun.y));
      glint*=cloudBeam((site.xz+offset-flightWind)/8960.+.5,flightLight.xyz)*flightLight.w*smoothstep(.01,.13,uSkySun.y);
    }
  }

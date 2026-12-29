@@ -1,8 +1,5 @@
-import {createSeaCliffs} from './sea-cliffs.js';
+import {place} from './place.js';
 import {createLocalLight, directLightGLSL} from './direct-light.js';
-import {createQuayside} from './quayside.js';
-import {movingBoats} from './traffic.js';
-import {mooredBoats} from './moorings.js';
 import {floorGLSL} from './seabed.js';
 import {saveSupports} from './overhead.js';
 import {showerSurface} from './shower-shader.js';
@@ -74,7 +71,7 @@ const surface = (local) => `
   // Grazing reflections see the surrounding sky even in a sun shadow.
   vec2 cloudUv=(vWorld.xz-flightWind)/8960.+.5;
   vec3 source=flightLight.w>.5?uSkySun:uMoonDir;
-  vec2 drift=source.xz*((520.-vWorld.y)/max(.08,source.y));
+  vec2 drift=source.xz*((${place.cloudBase}.-vWorld.y)/max(.08,source.y));
   float openSky=texture2D(seaLight,cloudUv).r;
   float lit=cloudBeam(cloudUv+drift/8960.,flightLight.xyz);
   float direct=castLight(vWorld,vec3(0.,1.,0.));
@@ -91,7 +88,7 @@ const surface = (local) => `
   reflected=mix(mix(rim,skyHue,smoothstep(.03,.58,R.y)),min(reflected,vec3(2.)),.24);
   reflected=mix(reflected,vec3(.095,.147,.21),.89*stormFront.x);
   if(cloudReflections && amount>0. && R.y>.01 && range<2500.){
-    vec2 reflectedUv=cloudUv+R.xz*(520.-vWorld.y)/(8960.*max(.10,R.y));
+    vec2 reflectedUv=cloudUv+R.xz*(${place.cloudBase}.-vWorld.y)/(8960.*max(.10,R.y));
     float cloud=1.-textureLod(seaLight,reflectedUv,0.).r;
     vec3 silver=mix(vec3(.10,.12,.17),vec3(.69,.75,.83),flightLight.w)*(1.-.74*stormFront.x);
     reflected=mix(reflected,silver,.6*cloud*(1.-smoothstep(1400.,2500.,range))*smoothstep(.01,.12,R.y));
@@ -283,8 +280,6 @@ export async function createScenery(
     sunlight,
   );
   Object.assign(terrain.seabed, {boats: {value: true}, boatMotion: {value: true}});
-  const cliffs = await createSeaCliffs(scene, terrain, sunlight);
-  const fleet = mooredBoats(scene, terrain.shared, terrain.illumination, field.height, terrain.seabed);
   const harbourOptions = {
     traffic: {value: true},
     wakes: {value: true},
@@ -297,18 +292,21 @@ export async function createScenery(
     tenders: {value: true},
     breakwater: {value: true},
   };
-  const traffic = movingBoats(renderer, scene, terrain, material.uniforms, field, harbourOptions);
-  const quay = createQuayside(scene, terrain, harbourOptions);
+  // Without a sea its material still carries the light and the wind that the
+  // land reads, but nothing of it is drawn.
+  const port = place.coast
+    ? await (await import('./port.js')).createPort({scene, renderer, terrain, sunlight, field, water: material.uniforms, options: harbourOptions})
+    : null;
   sea.setEnvironment(view.environment);
-  scene.add(sea.mesh);
+  if (place.coast) scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
   return {
     controls,
     saveSupports,
-    traffic,
+    traffic: port?.traffic,
     harbourOptions,
     streets: terrain.streets,
-    lightingOptions: {...sunlight.options, ...terrain.streets.options, ...cliffs.options},
+    lightingOptions: {...sunlight.options, ...terrain.streets.options, ...port?.cliffs.options},
     moonBeam: sunlight.uniforms.moonBeam,
     seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
@@ -323,11 +321,8 @@ export async function createScenery(
     mode: 'auto',
     heights,
     dispose() {
-      cliffs.dispose();
       sunlight.dispose();
-      traffic.dispose();
-      quay.dispose();
-      fleet.dispose();
+      port?.dispose();
       terrain.dispose();
       sea.dispose();
       slopes.dispose();
@@ -348,7 +343,8 @@ export async function createScenery(
     clearance: terrain.clearance,
     height(p, camera) {
       // Wave sampling can early-out above 24 m. Terrain never does.
-      return Math.max(terrain.clearance(p.x, p.z), field.height(p, camera));
+      const land = terrain.clearance(p.x, p.z);
+      return place.coast ? Math.max(land, field.height(p, camera)) : land;
     },
     update(camera, dt, instant) {
       light.update(cut.value, sunlight.options.earthClouds.value);
@@ -370,9 +366,7 @@ export async function createScenery(
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       if (material.uniforms.windAuto) material.uniforms.windAuto.value = this.mode === 'auto';
       field.sync(heights);
-      traffic.update(camera, dt);
-      quay.update(camera);
-      fleet.update(camera);
+      port?.update(camera, dt);
       terrain.update(camera, heights, controls.foam, dt);
       terrain.streets.update(
         camera,
@@ -380,8 +374,8 @@ export async function createScenery(
         volume.budget.level,
         renderer.domElement.height,
       );
-      cliffs.update(camera);
-      terrain.cliffsOn = cliffs.options.seaCliffs.value && !terrain.seabed.exposeBed.value;
+      port?.cliffs.update(camera);
+      terrain.cliffsOn = !!port?.cliffs.options.seaCliffs.value && !terrain.seabed.exposeBed.value;
       sunlight.update(camera, material.uniforms, terrain, detail);
     },
   };
