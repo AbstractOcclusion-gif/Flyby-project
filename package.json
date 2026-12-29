@@ -1,0 +1,22 @@
+{
+  "name": "flyby",
+  "version": "17.20.0",
+  "private": true,
+  "description": "Flyby: free flight and coast drive over Collioure, in Three.js.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "node scripts/build-flyby.mjs",
+    "test": "node --test tests/demo-flyby/*.test.js"
+  },
+  "dependencies": {
+    "cannon-es": "0.20.0",
+    "jolt-physics": "1.1.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "vite": "6.4.5"
+  }
+}
