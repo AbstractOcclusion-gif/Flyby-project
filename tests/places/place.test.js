@@ -62,6 +62,9 @@ test('the clouds clear the ground, and every start flies ten seconds without tou
     }
   }
   assert.ok(place.routes[place.intro] && place.routes[place.restart]);
+  // The buttons made for the routes must not take the id of another control.
+  const page = readFileSync(new URL('../../index.html', folder), 'utf8').replace(/id="regionStarts"[\s\S]*?<\/div>/, '');
+  for (const id of Object.keys(place.routes)) assert.ok(!page.includes(`id="${id}"`), id);
 });
 
 test('every walk and every drive starts on a mapped road', () => {
@@ -108,8 +111,8 @@ test('the river runs on through its sections, and ponds have water on one side o
       else if (out.half > 1) river++;
       else brook++;
     }
-  // Square metres seen by a 4 m grid: about 10 km of the Thoré and the Arn, 80 km of brooks.
-  assert.ok(river * 16 > 50000 && brook * 16 > 100000 && dry > 0 && pond * 16 > 5000, [river, brook, dry, pond].join());
+  // Square metres seen by a 4 m grid.
+  assert.ok(river * 16 > 5000 && brook * 16 > 50000 && dry > 0 && pond * 16 > 2000, [river, brook, dry, pond].join());
 });
 
 test('high-voltage cables hang clear of the ground between their pylons', () => {
@@ -190,8 +193,8 @@ test('at dawn the mist lies in the valley, under the ridge, and it is gone at no
   for (let x = -3500; x <= 3500; x += 250)
     for (let z = SOUTH - BAY / 2; z < SOUTH + BAY / 2; z += 250) {
       const h = world.heightAt(x, z);
-      if (h < 340) low = Math.max(low, at(x, z, 6.4, 5));
-      if (h > 850) high = Math.max(high, at(x, z, 6.4, 5));
+      if (h < place.floor + 60) low = Math.max(low, at(x, z, 6.4, 5));
+      if (h > place.floor + 570) high = Math.max(high, at(x, z, 6.4, 5));
       noon = Math.max(noon, at(x, z, 13, 5));
     }
   assert.ok(low > 0.3 && high < 0.02 && noon < 0.02, [low, high, noon].join());

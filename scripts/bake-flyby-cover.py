@@ -82,7 +82,7 @@ def zone_mask():
     return np.array(mask)
 
 # Share of ground under grass, by crop code of the farm parcel survey (RPG).
-MEADOWS = {'PPH': .85, 'PTR': .9, 'LUZ': .9, 'MLG': .85, 'SPH': .7, 'SPL': .55}
+MEADOWS = {'PPH': .85, 'PTR': .9, 'LUZ': .9, 'MLG': .85, 'SPH': .7, 'SPL': .55, 'JAC': .6}
 
 def meadows():
     mask = Image.new('L', (SIZE,SIZE))

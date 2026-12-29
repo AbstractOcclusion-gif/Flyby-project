@@ -1,0 +1,43 @@
+// Babeau-Bouldoux, between the vineyards of Saint-Chinian and the Monts de
+// Pardailhan. Baked by scripts/bake-place.sh from survey.json. ../../place.js
+// explains the fields.
+export const place = {
+  name: 'Babeau-Bouldoux',
+  region: 'Saint-Chinianais',
+  origin: [691000, 6261000],
+  coast: false,
+  observer: {latitude: 43.44, longitude: 2.89},
+  cloudBase: 1050, // clear of the hills, 761 m
+  floor: 120, // the Vernazobre at Saint-Chinian
+  mist: 'E',
+  facades: {vivid: false, bareStone: 0.35, balconies: 0.2},
+  lots: 1238,
+  closeUp: {x: 1600, z: 1600},
+  reliefRows: 667,
+  rivers: new URL('./rivers.gz', import.meta.url),
+  trees: new URL('./trees.gz', import.meta.url),
+  treeViews: new URL('../../canopy/canopy.png', import.meta.url),
+  routes: {
+    valley: [3500, 480, 3100, 0.85, 0.285],
+    village: [2100, 340, 2050, 0.95, 0.38],
+    vineyards: [-900, 330, 3100, -1.75, 0.38],
+    river: [3700, 270, 2900, 0.95, 0.38],
+    ridge: [-2300, 820, -2300, -2.4],
+  },
+  labels: {valley: 'Valley', village: 'Babeau', vineyards: 'Vineyards', river: 'Vernazobre', ridge: 'Pardailhan'},
+  intro: 'valley',
+  restart: 'valley',
+  walks: {
+    babeau: {x: 1350.5, z: 1469.1, heading: -1.76, label: 'Babeau'},
+    bouldoux: {x: 1925.5, z: 830, heading: -1.29, label: 'Bouldoux'},
+    donnadieu: {x: 96.6, z: 2557.6, heading: -2.75, label: 'Donnadieu'},
+    vines: {x: 686, z: 2712, heading: 1.4, label: 'Vineyard track'},
+  },
+  drives: {
+    village: {x: 1616.2, z: 1527.1, heading: 0.74, label: 'Babeau'},
+    main: {x: 2935.4, z: 2314.7, heading: 0.79, label: 'D612'},
+    hills: {x: -3100, z: -316, heading: -1.03, label: 'Route de Rieussec'},
+    cauduro: {x: -1434.9, z: -120.2, heading: -2.62, label: 'Cauduro'},
+    track: {x: 686, z: 2712, heading: 1.4, label: 'Vineyard track'},
+  },
+};
