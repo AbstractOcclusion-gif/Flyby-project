@@ -4,6 +4,7 @@ import {createTurf} from '../../src/vegetation/weedsjs/turf.js';
 import {hash2} from '../../src/core/hash.js';
 import {BAY, SOUTH} from './coast.js';
 import {VINE, patch, rootHeight} from './cover.js';
+import {ROCK} from './ground-detail.js';
 
 // Blades from Max Liebscher's turf around the camera, with meadow plants between them. Both stand in tiles that never
 // change: the ground travels with the camera in two small textures, and only the tiles in view are drawn.
@@ -26,7 +27,9 @@ const ROAD_GAP = 0.45; // m of bare verge
 const SHORE = 1.6; // m over the sea
 const WOODS = 16, // cover tags from here on are woodland
   UNDER_TREES = 0.35,
-  UNDER_VINES = 0.3;
+  UNDER_VINES = 0.3,
+  ON_ROCK = 0.12,
+  ON_GRAVEL = 0.25;
 const MASK = 2; // m, the cells of the cover map: scattered lookups hide their edges
 const LEADERS = 9, // the first pictures of the atlas can fill a patch of flowers, the next ones stand alone
   GRASSES = 4; // and the last ones are tufts of grass, in the colour of the ground
@@ -153,10 +156,13 @@ function plantTile() {
 }
 
 // What grows at a point: ground height, length of the blades, share of them that stand, dryness.
-export function groundCover(world, buildings, roadAt, field, cell) {
-  const road = {};
+// ground: the terrain's own uniforms. Little grass holds on its steep rock and on its gravel.
+export function groundCover(world, buildings, roadAt, field, cell, ground) {
+  const weights = ground?.groundWeights?.value.image,
+    road = {},
+    grade = {};
   return (x, z, out) => {
-    out.y = rootHeight(world, x, z, cell);
+    out.y = rootHeight(world, x, z, cell, grade);
     out.cover = 0;
     if (out.y < SHORE) return;
     const tag = field.zone(x + MASK * (hash2(x, z, 61) - 0.5), z + MASK * (hash2(x, z, 62) - 0.5));
@@ -167,14 +173,24 @@ export function groundCover(world, buildings, roadAt, field, cell) {
     const lush = patch(x, z);
     out.cover =
       (vine ? UNDER_VINES : Math.sqrt((tag & 7) / 7)) * (tag >= WOODS && !vine ? UNDER_TREES : 1) * (0.45 + 0.55 * lush);
+    if (weights && ground.materialMap.value) {
+      const i = Math.floor((x / BAY + 0.5) * weights.width),
+        j = Math.floor(((z - SOUTH) / BAY + 0.5) * weights.height);
+      const gravel = weights.data[(j * weights.width + i) * 4 + 2] ?? 0;
+      out.cover *= 1 - ((1 - ON_GRAVEL) * gravel) / 255;
+    }
+    if (ground?.slopeRock?.value) {
+      const over = T.MathUtils.radToDeg(Math.atan(Math.hypot(grade.dx, grade.dz))) - ground.rockSlope.value - ROCK.plants;
+      out.cover *= 1 - (1 - ON_ROCK) * T.MathUtils.smoothstep(over, ...ROCK.ease);
+    }
     out.grow = 0.35 + 0.65 * lush;
     out.dry = 1 - lush;
   };
 }
 
-export function createLivingGrass({scene, world, buildings, roadAt, field, shared, water, lighting, cell, budget, photo}) {
+export function createLivingGrass({scene, world, buildings, roadAt, field, shared, water, lighting, cell, budget, photo, ground}) {
   const turf = createTurf({
-    sample: groundCover(world, buildings, roadAt, field, cell),
+    sample: groundCover(world, buildings, roadAt, field, cell, ground),
     ...BLADE,
     rings: RINGS,
     windows: WINDOWS,
@@ -212,7 +228,7 @@ export function createLivingGrass({scene, world, buildings, roadAt, field, share
   scene.add(turf.group);
   const whole = turf.rings.map((mesh) => mesh.geometry.index.count);
   const wind = new T.Vector3();
-  let ground, level;
+  let planted, level;
   return {
     group: turf.group,
     update(camera) {
@@ -220,9 +236,16 @@ export function createLivingGrass({scene, world, buildings, roadAt, field, share
         turf.group.visible = false;
         return;
       }
-      const state = [buildings?.version, world.relief?.version, !!world.driveNet].join('/');
-      if (state !== ground) turf.refresh();
-      ground = state;
+      const state = [
+        buildings?.version,
+        world.relief?.version,
+        !!world.driveNet,
+        ground?.materialMap.value,
+        ground?.slopeRock.value,
+        ground?.rockSlope.value,
+      ].join('/');
+      if (state !== planted) turf.refresh();
+      planted = state;
       if (level !== budget?.level) {
         level = budget?.level;
         const share = T.MathUtils.lerp(LEAST, 1, Math.min(1, (level ?? FULL_LEVEL) / FULL_LEVEL));

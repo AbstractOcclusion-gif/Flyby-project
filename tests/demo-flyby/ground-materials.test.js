@@ -112,6 +112,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
   const uniforms = {
     grainReach: {value: 160},
     farScale: {value: 6},
+    rockSlope: {value: 32},
     distanceScale: {value: true},
     materialMap: {value: true},
   };
@@ -147,6 +148,9 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('lampAir').checked = false;
   $('farScale').value = '3.5';
   $('farScale').oninput();
+  $('rockSlope').value = '41';
+  $('rockSlope').oninput();
+  assert.equal(uniforms.rockSlope.value, 41);
   $('materialMap').checked = false;
   $('returnFlow').checked = false;
   $('bentLight').checked = false;

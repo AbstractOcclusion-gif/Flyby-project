@@ -174,4 +174,13 @@ test('living grass keeps off roads, houses and the shore, and stands on the draw
   assert.ok(grown > 1000);
   cover(-255, 1346, out);
   assert.equal(out.cover, 0);
+  // Rock takes most of the grass from a bank steeper than the set angle, and none from a gentle one.
+  const bank = {heightAt: (x) => 20 + x, relief: null};
+  const at = (slope, on = true) => {
+    const spot = {};
+    groundCover(bank, null, () => false, {zone: () => 7}, 1.5, {slopeRock: {value: on}, rockSlope: {value: slope}})(30, 30, spot);
+    return spot.cover;
+  };
+  assert.ok(at(30) < 0.2 * at(30, false));
+  assert.equal(at(60), at(60, false));
 });

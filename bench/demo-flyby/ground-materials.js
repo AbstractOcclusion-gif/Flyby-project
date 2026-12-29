@@ -9,7 +9,9 @@ const FIELD = 1000,
   COUNT = 4,
   // The terrain shader already fills the 16 texture units a tablet offers, so
   // the bare ground colour of bake-flyby-strays.py rides as one more slice.
-  BARE = COUNT;
+  BARE = COUNT,
+  // The rock of steep slopes rides along with the four ground colours for the same reason.
+  COLOURS = COUNT + 1;
 const array = (pixels, size, depth, options) => {
   const t = new T.DataArrayTexture(pixels, size, size, depth);
   configureTexture(t, {wrap: T.RepeatWrapping, filter: 'mipmap', ...options});
@@ -38,22 +40,22 @@ export async function loadMaterials() {
   return decodeMaterials(weights, surfaces, bare);
 }
 
-// The offline flight bundles only its four colour maps. Read each image
+// The offline flight bundles only its colour maps. Read each image
 // once, flipping rows as WebGL array uploads cannot use UNPACK_FLIP_Y.
 export function colourArray(images, anisotropy) {
   const size = images[0].width;
-  if (images.length !== COUNT || images.some((i) => i.width !== size || i.height !== size))
+  if (images.length !== COLOURS || images.some((i) => i.width !== size || i.height !== size))
     throw Error('Mismatched ground maps');
   const canvas = Object.assign(document.createElement('canvas'), {width: size, height: size});
   const ctx = canvas.getContext('2d', {willReadFrequently: true});
-  const pixels = new Uint8Array(size * size * 4 * COUNT);
+  const pixels = new Uint8Array(size * size * 4 * COLOURS);
   ctx.setTransform(1, 0, 0, -1, 0, size);
   images.forEach((image, i) => {
     ctx.drawImage(image, 0, 0);
     pixels.set(ctx.getImageData(0, 0, size, size).data, i * size * size * 4);
   });
   canvas.width = 0;
-  return array(pixels, size, COUNT, {anisotropy, colorSpace: T.SRGBColorSpace});
+  return array(pixels, size, COLOURS, {anisotropy, colorSpace: T.SRGBColorSpace});
 }
 
 // scale undoes the alpha range of the bake, where a full patch is 127.

@@ -70,14 +70,16 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     $('depthClarityValue').value = strength.value.toFixed(2) + '×';
   };
   clarity.oninput();
-  const scales = [$('grainReach'), $('farScale')];
-  for (const slider of scales) {
+  const scales = [$('grainReach'), $('farScale')],
+    rock = $('rockSlope'),
+    units = {grainReach: ' m', farScale: '×', rockSlope: '°'};
+  for (const slider of [...scales, rock]) {
     const uniform = detail.uniforms[slider.id];
     const output = $(slider.id + 'Value');
     slider.defaultValue = slider.value = String(uniform.value);
     slider.oninput = () => {
       uniform.value = slider.valueAsNumber;
-      output.value = slider.value + (slider.id === 'grainReach' ? ' m' : '×');
+      output.value = slider.value + units[slider.id];
     };
     slider.oninput();
   }
@@ -105,6 +107,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
   }
   function apply() {
     for (const slider of scales) slider.disabled = !$('distanceScale').checked;
+    rock.disabled = !$('slopeRock').checked;
     clarity.disabled = !$('clearWater').checked;
     opacity.disabled = !$('traffic').checked || !$('wakes').checked;
     swap.textContent = additions.some((i) => i.checked) ? 'See N12' : 'See N13';
@@ -146,7 +149,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
         preset === 'n12' ||
         preset === 'n13'
       )
-        for (const slider of scales) {
+        for (const slider of [...scales, rock]) {
           slider.value = slider.defaultValue;
           slider.oninput();
         }

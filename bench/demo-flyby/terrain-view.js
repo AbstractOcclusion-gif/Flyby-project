@@ -172,7 +172,10 @@ void main(){
  vec3 albedo=color*color;
  float vegetation=1.-smoothstep(.28,.61,color.r);
  albedo*=mix(vec3(1.14,1.02,.92),vec3(.81,1.10,.66),vegetation);
+ vec3 photo=albedo;
  albedo=groundDetail(albedo,site.xz,footprint,vegetation);
+ ${detail?.uniforms?.groundWeights ? 'albedo=footGravel(albedo,photo,site);' : ''}
+ ${detail?.uniforms?.groundWeights ? 'albedo=steepRock(albedo,site,normalize(slope),vegetation);' : ''}
  ${detail?.relief ? 'albedo=stoneSurface(albedo,site,normalize(slope),footprint);' : ''}
  ${networks ? 'albedo=surveySurface(albedo,site.xz,uv,footprint);' : ''}
  ${detail?.insets ? 'albedo*=rootOcclusion(site.xz);' : ''}
@@ -311,6 +314,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       cell: ROAD_RINGS.cellSize,
       budget: colours?.architecture?.budget,
       photo: {value: bay},
+      ground: detail.uniforms,
     });
   const plants =
     cover &&

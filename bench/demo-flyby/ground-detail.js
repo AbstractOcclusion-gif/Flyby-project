@@ -3,15 +3,15 @@ import {loadInsets, insetGLSL} from './ground-insets.js';
 import * as T from 'three';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {NOISE_GLSL} from '../../src/core/lighting.js';
-import {triplanarGLSL} from '../../src/core/triplanar.js';
+import {triplanarGLSL, triplanarAxesGLSL} from '../../src/core/triplanar.js';
 
 // Ground colour follows the survey at long range. Nearby, the CC0 ground
 // layers restore texture and pigment, with close-only surface lighting.
-export const GROUND_LAYER = {grass: 0, dry: 1, gravel: 2, path: 3};
+export const GROUND_LAYER = {grass: 0, dry: 1, gravel: 2, path: 3, rock: 4};
 const DETAIL = {
-  tile: [3, 4, 2.5, 3], // m covered by one repeat of each layer
+  tile: [3, 4, 2.5, 3, 9], // m covered by one repeat of each layer
   fade: [0.15, 0.9], // m per pixel over which the grain gives way to the photo
-  fine: [1.12, 1.48, 1.04, 1.26], // metres per photo for N06
+  fine: [1.12, 1.48, 1.04, 1.26, 9], // metres per photo for N06
   range: [14, 95], // camera metres
   pixel: [0.026, 0.19], // metres per pixel, including oblique views
   reach: 160, // m, broad grain fades back into the survey at this range
@@ -30,12 +30,33 @@ const DETAIL = {
   meanSide: 16, // px, each map is averaged at this size once it has loaded
   anisotropy: 4,
 };
+// Bare rock where the ground is steeper than a set angle.
+export const ROCK = {
+  slope: 32, // degrees from which rock shows
+  ease: [-3, 4], // degrees around it over which rock takes over
+  ragged: 10, // degrees by which noise moves the edge
+  plants: 5, // degrees more that green ground holds
+  wide: 3.7, // size of the far copy, as a multiple of the near one
+  widen: [45, 130], // m over which the far copy takes over
+  fade: [500, 1100], // m over which the aerial photo returns
+  pigment: 0.6, // share of the rock's own hue
+  photo: 0.45, // share of the photo's light and dark that it takes over
+  contrast: 1.35, // of its slabs and cracks
+};
+// Debris at the foot of steep ground, from the gravel share of the baked material map.
+const GRAVEL = {
+  shore: [2, 6], // m above the sea over which it starts, so beaches keep their photo
+  edge: [0.2, 0.55], // gravel share over which it takes over
+  ragged: 0.35, // share by which noise moves the edge
+  cover: 0.75, // share of the ground's colour that it hides
+};
 // The offline build embeds assets named by a literal URL, so each map is spelled out.
 const MAPS = [
   new URL('../../assets/terrain/sparse_grass/color.jpg', import.meta.url),
   new URL('../../assets/terrain/dry_ground_rocks/color.jpg', import.meta.url),
   new URL('../../assets/terrain/gravelly_sand/color.jpg', import.meta.url),
   new URL('../../assets/terrain/grass_path_2/color.jpg', import.meta.url),
+  new URL('../../assets/terrain/aerial_rocks_02/color.jpg', import.meta.url),
 ];
 const float = (n) => n.toFixed(4);
 
@@ -60,7 +81,7 @@ uniform vec3 groundMean[${MAPS.length}];
 uniform float groundDetailOn,grainReach,farScale;
 uniform bool distanceScale;
 uniform bool fineGrain,scatterGrain,fadeGrain,softGrain;
-const float fineTile[4]=float[4](${DETAIL.fine.map(float).join(',')});
+const float fineTile[${MAPS.length}]=float[${MAPS.length}](${DETAIL.fine.map(float).join(',')});
 ${APERIODIC_GLSL}
 const float groundTile[${MAPS.length}]=float[${MAPS.length}](${DETAIL.tile.map(float).join(',')});
 ${NOISE_GLSL}
@@ -183,6 +204,41 @@ vec3 groundDetail(vec3 albedo,vec2 p,float footprint,float vegetation){
    detailed=mix(detailed,material*exposure,.72*confidence*(1.-smoothstep(.45,2.,level)));
  }
  return mix(albedo,detailed,near*${float(DETAIL.strength)}*(softGrain?.78:1.));
+}
+uniform bool slopeRock;
+uniform float rockSlope;
+// Some of the light and dark pattern of the aerial photo, so that shaded woods don't get pale stone.
+const vec3 stoneLum=vec3(.2126,.7152,.0722);
+float stoneExposure(vec3 albedo,vec3 mean){
+ return mix(1.,clamp(dot(albedo,stoneLum)/max(.01,dot(mean,stoneLum)),.4,2.4),${float(ROCK.photo)});
+}
+vec3 stoneColour(vec3 stone){return mix(vec3(dot(stone,stoneLum)),stone,${float(ROCK.pigment)});}
+// The debris has the colour of the rock it fell from. Its grain is what groundDetail did to the photo.
+vec3 footGravel(vec3 albedo,vec3 photo,vec3 p){
+ if(!slopeRock||!materialMap||p.y<${float(GRAVEL.shore[0])}||groundRange>${float(ROCK.fade[1])})return albedo;
+ float gravel=textureLod(groundWeights,detailUV(p.xz),0.).z+${float(GRAVEL.ragged)}*(valueNoise(p*.31)-.5);
+ float share=${float(GRAVEL.cover)}*smoothstep(${GRAVEL.edge.map(float)},gravel)*smoothstep(${GRAVEL.shore.map(float)},p.y)*(1.-smoothstep(${ROCK.fade.map(float)},groundRange));
+ vec3 mean=groundMean[${GROUND_LAYER.rock}];
+ float grain=clamp(dot(albedo,stoneLum)/max(.001,dot(photo,stoneLum)),.3,2.2);
+ return mix(albedo,stoneColour(mean)*stoneExposure(photo,mean)*grain,share);
+}
+vec3 steepRock(vec3 albedo,vec3 p,vec3 n,float vegetation){
+ vec3 q=p/groundTile[${GROUND_LAYER.rock}],dx=dFdx(q),dy=dFdy(q);
+ if(!slopeRock||groundRange>${float(ROCK.fade[1])})return albedo;
+ float ragged=.6*valueNoise(p*.21)+.4*valueNoise(p*.83)-.5;
+ float angle=degrees(acos(clamp(n.y,0.,1.)))+${float(ROCK.ragged)}*ragged-${float(ROCK.plants)}*vegetation;
+ float share=smoothstep(rockSlope+${float(ROCK.ease[0])},rockSlope+${float(ROCK.ease[1])},angle)*(1.-smoothstep(${ROCK.fade.map(float)},groundRange));
+ if(share<=0.)return albedo;
+ ${triplanarAxesGLSL({normal: 'n', sharpness: '4.', axes: 'axis', sign: 'face'})}
+ float wide=smoothstep(${ROCK.widen.map(float)},groundRange);
+ vec3 stone=vec3(0.);
+ if(wide<1.)stone+=(1.-wide)*groundTriplanar(${GROUND_LAYER.rock},q,dx,dy,face,axis).rgb;
+ if(wide>0.)stone+=wide*groundTriplanar(${GROUND_LAYER.rock},q/${float(ROCK.wide)},dx/${float(ROCK.wide)},dy/${float(ROCK.wide)},face,axis).rgb;
+ vec3 mean=groundMean[${GROUND_LAYER.rock}];
+ float exposure=stoneExposure(albedo,mean);
+ stone=max(vec3(.01),mean+(stone-mean)*${float(ROCK.contrast)});
+ groundBump*=1.-share;
+ return mix(albedo,stoneColour(stone)*exposure,share);
 }`;
 
 function mean(image) {
@@ -233,6 +289,8 @@ export async function loadGroundDetail() {
       distanceScale: {value: true},
       grainReach: {value: DETAIL.reach},
       farScale: {value: DETAIL.farScale},
+      slopeRock: {value: true},
+      rockSlope: {value: ROCK.slope},
       softGrain: {value: true},
       fineGrain: {value: true},
       scatterGrain: {value: true},

@@ -33,6 +33,30 @@ def saturate(x):
     return np.clip(x, 0, 1)
 
 
+SCREE = 34  # metres that debris travels below a steep face
+STEEP = (27, 34)  # degrees over which an 8 m slope counts as a face
+FALL = .35  # rise over run at least between debris and the face above it
+
+
+def scree(elevation, slope):
+    """Debris at the foot of steep ground: a gentler place with a face above it, less with distance."""
+    face = saturate((np.degrees(np.arctan(slope)) - STEEP[0]) / (STEEP[1] - STEEP[0]))
+    reach = SCREE // STEP
+    foot = np.zeros_like(elevation)
+    for j in range(-reach, reach + 1):
+        for i in range(-reach, reach + 1):
+            away = np.hypot(i, j) * STEP
+            if not 0 < away < SCREE:
+                continue
+            above = np.roll(elevation, (j, i), (0, 1)) - elevation > FALL * away
+            foot = np.maximum(foot, np.roll(face, (j, i), (0, 1)) * above * (1 - away / SCREE))
+    # Two sizes of patches keep it from drawing a contour line.
+    noise = np.random.default_rng(23).random(elevation.shape)
+    patches = sum(gaussian_filter(noise, s, mode='wrap') / gaussian_filter(noise, s, mode='wrap').std() for s in (1.2, 3))
+    patches = saturate(.62 + .3 * (patches - patches.mean()))
+    return saturate(1.7 * foot) * (1 - face) * patches
+
+
 def material_map():
     # Same 2 m density samples and polygon tags as growTile. Average the
     # fractions of each cover type, never average vineyard bearing codes.
@@ -62,6 +86,9 @@ def material_map():
     grass = saturate(.86 * green + .13 * wood + .09 * scrub) * (1 - .5 * vine)
     rock = saturate(.12 + .82 * saturate((slope - .11) / .57) + .21 * vine + .10 * scrub)
     rock *= (1 - .6 * green) * (1 - sand)
+    debris = scree(elevation, slope) * saturate((elevation - 2) / 4) * (1 - .6 * wood) * (1 - .8 * vine)
+    grass, rock = grass * (1 - debris), rock * (1 - .8 * debris)
+    sand = np.maximum(sand, debris)
     # Bare, grey or roof-coloured urban sites keep more of their photograph.
     natural = saturate(wood + scrub + vine + green + sand + .6 * rock)
     confidence = (.18 + .82 * natural) * (1 - .7 * saturate((r - g - 19) / 25) * (1 - natural))
