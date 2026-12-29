@@ -7,16 +7,18 @@ import {float} from './road-surface.js';
 // tufts that break its outline. Both use the leaves of scripts/bake-flyby-leaves.py.
 const HEDGE = {
   tile: 1, // m, TILE in the bake
-  step: {clipped: 1.2, wild: 2}, // m between two sections
-  width: {clipped: [0.42, 0.06], wild: [0.6, 0.18]}, // m of half width: least, then per metre of height
-  uneven: {clipped: 0.05, wild: 0.24}, // share by which a section differs from the next
+  step: {clipped: 0.8, wild: 1.6}, // m between two sections
+  width: {clipped: [0.36, 0.06], wild: [0.42, 0.13]}, // m of half width: least, then per metre of height
+  uneven: {clipped: 0.07, wild: 0.24}, // share by which a section differs from the next
+  lump: {clipped: 0.07, wild: 0.16}, // m by which each point of the surface stands out or in
+  patch: [0.19, 0.75], // repeats per metre of the lighter and darker patches, and their contrast
   foot: 0.15, // m below ground
   end: 0.45, // share of its size at both ends
   hollow: [0.42, 0.75], // light at the foot, and the share of its height where it is full
 };
 // Half of a section, from the foot over the shoulder to the crown: share of the half width, of the height.
 const PROFILE = {
-  clipped: [[0.86, 0], [1, 0.4], [0.92, 0.9], [0.55, 1]],
+  clipped: [[0.86, 0], [1, 0.3], [0.97, 0.62], [0.9, 0.9], [0.5, 1]],
   wild: [[0.62, 0], [1, 0.42], [0.72, 0.82], [0.2, 1]],
 };
 // Linear greens. One garden keeps the same plant all along.
@@ -25,9 +27,9 @@ const PLANTS = {
   wild: [[0.085, 0.12, 0.034], [0.07, 0.1, 0.03], [0.11, 0.135, 0.045]],
 };
 const TUFT = {
-  most: 2600,
-  reach: {full: 42, eco: 26}, // m from the camera
-  each: 9, // per section
+  most: 3400,
+  reach: {full: 46, eco: 26}, // m from the camera
+  each: 11, // per section
   size: [0.26, 0.46], // m across
   sunk: 0.05, // m of its middle inside the ribbon
   move: 3, // m the camera travels between two uploads
@@ -76,7 +78,9 @@ ${surface}
 void main(){
  vec3 leaf=texture2D(leaves,tile/${float(HEDGE.tile)}).rgb;
  vec3 n=leafNormal(normalize(slope),leaf.gb*2.-1.);
- gl_FragColor=vec4(illuminate(site,n,green*open*(.3+1.25*leaf.r),vec3(0.)),1.);
+ // Read far below its own scale, the same tile gives broad patches that hold at a distance.
+ float patches=1.+${float(HEDGE.patch[1])}*(texture2D(leaves,tile*${float(HEDGE.patch[0])}+.37,2.).r-.6);
+ gl_FragColor=vec4(illuminate(site,n,green*open*patches*(.14+1.5*leaf.r),vec3(0.)),1.);
  ${finish}
 }`,
   });
@@ -107,8 +111,9 @@ export function growHedge(line, style, height, sink, behind = null) {
     let around = 0,
       previous;
     ring.forEach(([a, b], i) => {
-      const side = a * s.w,
-        up = b * s.h - (b ? 0 : HEDGE.foot);
+      const lump = b ? HEDGE.lump[kind] * (2 * hash2(s.x + 1.7 * i, s.z - 2.3 * i, 3) - 1) : 0,
+        side = a * s.w + Math.sign(a) * lump,
+        up = b * s.h + (b ? lump : -HEDGE.foot);
       const [before, after] = [ring[Math.max(0, i - 1)], ring[Math.min(ring.length - 1, i + 1)]];
       // Across the section, turned a quarter outwards.
       const n = new T.Vector2((after[1] - before[1]) * s.h, -(after[0] - before[0]) * s.w).normalize();
@@ -172,7 +177,7 @@ ${surface}
 void main(){
  vec4 leaf=texture2D(tufts,tile);
  if(leaf.a<.45)discard;
- gl_FragColor=vec4(illuminate(site,leafNormal(normalize(slope),leaf.gb*2.-1.),green*(.3+1.25*leaf.r),vec3(0.)),1.);
+ gl_FragColor=vec4(illuminate(site,leafNormal(normalize(slope),leaf.gb*2.-1.),green*(.14+1.5*leaf.r),vec3(0.)),1.);
  ${finish}
 }`,
   });

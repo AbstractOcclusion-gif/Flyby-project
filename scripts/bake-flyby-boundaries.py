@@ -159,6 +159,8 @@ FENCED = .7  # share of the plain limits between gardens that carry a fence
 LARGE = 2500  # m2 of open ground from which a plot is a field more than a garden
 SEEN = 7  # m around the middle of an observed stretch where it holds
 PASTURE = {'PPH', 'PTR'}  # crop codes of grazed meadows, fenced with posts and wire
+# The laser sees the trees that rise from a country hedge: share of that height it keeps, least and most, m.
+COUNTRY = (.5, 1.2, 2.4)
 ROADSIDE = 30  # m from a road within which a pasture's fence is drawn
 WIRE = dict(panel='wire', colour='wood', high=1.1)
 APART_LINES = 4  # m within which a second line along the first one is left out
@@ -384,7 +386,7 @@ def bake():
                 piece = substring(part, k / n, (k + 1) / n, normalized=True)
                 _, points, normals = stations(piece, 2)
                 height, _ = survey.beside(points, normals)
-                high = float(np.clip(np.percentile(height, 40), 1.6, 4.4))
+                high = float(np.clip(COUNTRY[0] * np.percentile(height, 40), *COUNTRY[1:]))
                 add(dict(hedge=round(high / .4) * .4, wild=1), piece, 'mapped hedge')
     # Pastures. A side the neighbour already fences is left out.
     drawn = unary_union([LineString(c) for _, c in runs]).buffer(APART_LINES)
