@@ -3,16 +3,18 @@ import assert from 'node:assert/strict';
 import initJolt from 'jolt-physics';
 import {coastRoad, starts} from '../../bench/demo-flyby/drive-road.js';
 import {createWalkGround, GROUND} from '../../bench/demo-flyby/walk-ground.js';
-import {createWalkPhysics} from '../../bench/demo-flyby/walk-physics.js';
+import {createWalkPhysics, SEA} from '../../bench/demo-flyby/walk-physics.js';
+import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
 import {createJoltHost} from '../../src/core/index.js';
 import {TRAVERSAL_PLAYER} from '../../bench/kit/traversal-movement.js';
-import {height} from './drive-fixture.js';
+import {height, buildings, strips} from './drive-fixture.js';
 
 const J = await initJolt();
 const FRAME = 1 / 30,
   TILE = GROUND.cell * GROUND.cells,
   SECONDS = 40, // of running in the road test
-  REACHED = 2; // m from a road point at which the walker heads for the next
+  REACHED = 2, // m from a road point at which the walker heads for the next
+  SEAWARD = (195 * Math.PI) / 180; // rad, the heading from the harbour start into the bay
 
 test('ground tiles follow the walker and unload behind them', () => {
   const host = createJoltHost(J),
@@ -34,7 +36,7 @@ test('ground tiles follow the walker and unload behind them', () => {
 test('a walker lands at the harbour start and runs 150 m up the coast road over tile seams', () => {
   const walk = createWalkPhysics(J, height, starts.bay),
     {controller} = walk;
-  for (let i = 0; i < 30; i++) assert.ok(walk.step(FRAME, {}));
+  for (let i = 0; i < 30; i++) assert.equal(walk.step(FRAME, {}), undefined);
   assert.ok(controller.grounded, 'landed');
   const {x, y, z} = controller.position;
   assert.ok(Math.abs(y - height(x, z)) < 0.05, 'feet on the terrain');
@@ -54,7 +56,7 @@ test('a walker lands at the harbour start and runs 150 m up the coast road over 
     if (away < REACHED) next++;
     input.moveX = dx / away;
     input.moveZ = dz / away;
-    assert.ok(walk.step(FRAME, input), 'never put back at the start');
+    assert.equal(walk.step(FRAME, input), undefined, 'never put back');
     const at = controller.position;
     travelled += Math.hypot(at.x - before.x, at.z - before.z);
     if (!controller.grounded) airborne++;
@@ -72,9 +74,75 @@ test('a walker lands at the harbour start and runs 150 m up the coast road over 
 test('a walker who leaves the ground is put back at the last start', () => {
   const walk = createWalkPhysics(J, height, starts.bay);
   walk.controller.teleport(starts.bay.x, height(starts.bay.x, starts.bay.z) - 50, starts.bay.z);
-  assert.equal(walk.step(FRAME, {}), false);
+  assert.equal(walk.step(FRAME, {}), 'edge');
   assert.ok(Math.abs(walk.controller.position.x - starts.bay.x) < 1e-6);
   walk.place(starts.lane);
   assert.ok(Math.abs(walk.controller.position.x - starts.lane.x) < 1e-6, 'a new start becomes the place to return to');
+  walk.dispose();
+});
+
+// A building side near the Houses start with open, level ground in front of it:
+// {x, z} 3 m out from the middle of the side, and (nx, nz) pointing away from it.
+function openSide() {
+  const {x, z} = starts.lane;
+  for (const lot of buildings.near(x, z)) {
+    if (!lot.hull) continue;
+    const ring = lot.hull.rings[0];
+    for (let k = 0; k < ring.length; k++) {
+      const [ax, az] = ring[k],
+        [bx, bz] = ring[(k + 1) % ring.length],
+        length = Math.hypot(bx - ax, bz - az);
+      if (length < 6) continue;
+      const mx = (ax + bx) / 2,
+        mz = (az + bz) / 2;
+      let nx = (bz - az) / length,
+        nz = -(bx - ax) / length;
+      if ((mx - lot.x) * nx + (mz - lot.z) * nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const clear = [1, 2, 3, 4].every((d) => !buildings.surface(mx + nx * d, mz + nz * d));
+      const level = Math.abs(height(mx + nx * 3, mz + nz * 3) - height(mx - nx, mz - nz)) < 0.5;
+      if (clear && level && buildings.surface(mx - nx, mz - nz)) return {x: mx + nx * 3, z: mz + nz * 3, mx, mz, nx, nz};
+    }
+  }
+  throw Error('No open building side near the Houses start');
+}
+
+test('a building side stops the walker, and without solids they pass through it', () => {
+  const side = openSide(),
+    start = {x: side.x, z: side.z, heading: Math.atan2(-side.nx, -side.nz)},
+    solids = createWalkSolids(buildings, [strips.mesh.geometry.attributes.position], TILE);
+  // How far in front of the side the walker ends after running at it for 4 s.
+  const stoodOff = (walk) => {
+    for (let i = 0; i < 4 / FRAME; i++) walk.step(FRAME, {moveX: -side.nx, moveZ: -side.nz, run: true});
+    const {x, z} = walk.controller.position,
+      off = (x - side.mx) * side.nx + (z - side.mz) * side.nz;
+    walk.dispose();
+    return off;
+  };
+  const solid = createWalkPhysics(J, height, start, solids);
+  assert.ok(solid.ground.count > solid.ground.size * GROUND.cells ** 2 * 2, 'tiles carry more than the terrain');
+  const off = stoodOff(solid);
+  assert.ok(off > TRAVERSAL_PLAYER.radius - 0.05 && off < 1, `stopped ${off.toFixed(2)} m in front of the side`);
+  assert.ok(stoodOff(createWalkPhysics(J, height, start)) < -3, 'the control walker went through');
+});
+
+test('the sea slows the walker, then puts them back on the shore when it gets deep', () => {
+  const walk = createWalkPhysics(J, height, starts.bay),
+    {controller} = walk,
+    input = {moveX: Math.sin(SEAWARD), moveZ: Math.cos(SEAWARD), run: true};
+  let slowest = 1,
+    back;
+  for (let i = 0; i < 40 / FRAME && !back; i++) {
+    back = walk.step(FRAME, input);
+    slowest = Math.min(slowest, controller.wading);
+  }
+  assert.equal(back, 'deep');
+  assert.ok(slowest < 0.6, `waded at ${slowest.toFixed(2)} of the pace`);
+  for (let i = 0; i < 15; i++) assert.equal(walk.step(FRAME, {}), undefined, 'stays put on the shore');
+  const {x, y, z} = controller.position;
+  assert.ok(y >= SEA.level - 0.05 && Math.abs(y - height(x, z)) < 0.05, 'feet dry on the ground');
+  assert.ok(Math.hypot(x - starts.bay.x, z - starts.bay.z) > 20, 'on the shore, not back at the start');
   walk.dispose();
 });

@@ -11,16 +11,18 @@ export const GROUND = {
 };
 // Tile indices stay far inside this span over the whole survey, so i * SPAN + j is unique.
 const SPAN = 4096;
+export const tileKey = (i, j) => i * SPAN + j;
 
 // height(x, z): ground height in m at a world point.
-export function createWalkGround(host, height, options = {}) {
+// solids(i, j, size, tri), optional: adds to tile i, j (size m a side, from i * size and j * size) the triangles of
+// what stands on its ground, each as tri(a, b, c) with [x, y, z] corners.
+export function createWalkGround(host, height, solids = null, options = {}) {
   const o = {...GROUND, ...options};
   if (o.drop <= o.keep) throw Error('Walk ground must drop tiles farther out than it keeps them');
   const size = o.cell * o.cells,
     row = o.cells + 1,
     heights = new Float64Array(row * row),
     tiles = new Map();
-  const key = (i, j) => i * SPAN + j;
   function build(i, j) {
     const x0 = i * size,
       z0 = j * size;
@@ -35,8 +37,9 @@ export function createWalkGround(host, height, options = {}) {
           tri(vertex(a, b), south, east);
           tri(east, south, vertex(a + 1, b + 1));
         }
+      solids?.(i, j, size, tri);
     });
-    tiles.set(key(i, j), {i, j, body: tile.body, count: tile.count});
+    tiles.set(tileKey(i, j), {i, j, body: tile.body, count: tile.count});
   }
   return {
     // Call every frame with where the walker stands. Their own tile is built
@@ -50,14 +53,14 @@ export function createWalkGround(host, height, options = {}) {
           host.remove(tile.body);
           tiles.delete(k);
         }
-      if (!tiles.has(key(ci, cj))) build(ci, cj);
+      if (!tiles.has(tileKey(ci, cj))) build(ci, cj);
       do {
         let best = Infinity,
           bi,
           bj;
         for (let i = ci - o.keep; i <= ci + o.keep; i++)
           for (let j = cj - o.keep; j <= cj + o.keep; j++) {
-            if (tiles.has(key(i, j))) continue;
+            if (tiles.has(tileKey(i, j))) continue;
             const d = Math.hypot((i + 0.5) * size - x, (j + 0.5) * size - z);
             if (d < best) {
               best = d;

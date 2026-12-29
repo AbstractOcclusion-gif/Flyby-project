@@ -2,12 +2,14 @@ import * as T from 'three';
 import {loadJolt} from './drive.js';
 import {starts} from './drive-road.js';
 import {createWalkPhysics} from './walk-physics.js';
+import {createWalkSolids} from './walk-solids.js';
+import {GROUND} from './walk-ground.js';
 import {createFollowCamera} from '../demo-traversal/camera.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {TRAVERSAL_PLAYER as PLAYER} from '../kit/traversal-movement.js';
 import {shortestTurn} from '../../src/character/angles.js';
 
-// F01: Collioure on foot. The kit's character controller on ground tiles
+// Collioure on foot (F01, F02). The kit's character controller on ground tiles
 // loaded around the walker, the traversal demo's follow camera, the kit's
 // stick and a Jump button. main.js runs it through the same hooks as a drive.
 
@@ -34,6 +36,10 @@ const MOVE = {
 };
 const RUN_KEYS = ['ShiftLeft', 'ShiftRight'],
   JUMP = 'Space';
+// What the page says when the walker is put back (see walk-physics.js).
+const BACK = {edge: 'Edge of the ground · back at the start', deep: 'Too deep · back on the shore'};
+// The drawn meshes a walker collides with, triangle for triangle.
+const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
 const PROXY_COLOR = 0xf2a755; // the capsule drawn until a lot gives the walker a body
 const UP = new T.Vector3(0, 1, 0);
 const $ = (id) => document.getElementById(id);
@@ -44,7 +50,9 @@ export async function prepareWalk() {
 export function startWalk({J, scene, scenery, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
-  const body = createWalkPhysics(J, scenery.ground, WALK_STARTS.harbour),
+  const soups = SOLID_MESHES.map((name) => scene.getObjectByName(name)?.geometry.attributes.position).filter(Boolean);
+  const solids = createWalkSolids(scenery.buildings, soups, GROUND.cell * GROUND.cells);
+  const body = createWalkPhysics(J, scenery.ground, WALK_STARTS.harbour, solids),
     {controller, previous} = body;
   const walker = new T.Mesh(
     new T.CapsuleGeometry(PLAYER.radius, PLAYER.height - PLAYER.radius * 2).translate(0, PLAYER.height / 2, 0),
@@ -104,14 +112,18 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
     );
     walker.quaternion.setFromAxisAngle(UP, previous.heading + shortestTurn(controller.heading - previous.heading) * alpha);
   }
-  // Puts the walker at a start, or back at the last one, with the view behind them.
+  // Cuts the view to behind the walker, after they were moved.
+  function behind() {
+    follow.reset();
+    follow.look(shortestTurn(controller.heading - follow.yaw), 0);
+    reset();
+  }
+  // Puts the walker at a start, or back at the last one.
   function recover(start) {
     keys.clear();
     body.place(start);
-    follow.reset();
-    follow.look(shortestTurn(controller.heading - follow.yaw), 0);
+    behind();
     draw();
-    reset();
     close();
   }
   const actions = {KeyR: () => recover(), KeyF: leave, Escape: close};
@@ -153,9 +165,10 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
       intent.moveZ = cos * move.y - sin * move.x;
       intent.run = touch.running || RUN_KEYS.some(held);
       intent.jump = keys.has(JUMP);
-      if (!body.step(dt, intent)) {
-        recover();
-        say('Edge of the ground · back at the start');
+      const back = body.step(dt, intent);
+      if (back) {
+        behind();
+        say(BACK[back]);
       }
       draw();
       avatar.speed = controller.speed;

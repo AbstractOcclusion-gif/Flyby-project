@@ -136,6 +136,7 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
  }`,
   });
   const mesh = new T.Mesh(geo, material);
+  mesh.name = 'Landmarks';
   mesh.renderOrder = -3;
   return {
     mesh,

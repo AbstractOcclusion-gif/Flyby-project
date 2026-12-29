@@ -6,11 +6,15 @@ import {createWalkGround} from './walk-ground.js';
 // m. A walker is set down this far above the ground and lands on it. One
 // found this far under it has left the loaded ground and is put back.
 const PLACE = {above: 0.3, under: 2};
+// m. The sea: the level its waves average, which they keep to at the shore
+// where they are damped out, and the depth at the feet a walker turns back at.
+export const SEA = {level: 0, deep: 1.3};
 
 // The walker's own Jolt world: the ground tiles around them and the kit's
 // character controller, stepped at the kit's fixed rate.
-// height(x, z): ground height in m. start: {x, z, heading}.
-export function createWalkPhysics(J, height, start) {
+// height(x, z): ground height in m. start: {x, z, heading}. solids: what
+// stands on the ground, as createWalkGround takes it.
+export function createWalkPhysics(J, height, start, solids = null) {
   const host = createJoltHost(J, {gravity: TRAVERSAL_GRAVITY});
   let ground, controller;
   function dispose() {
@@ -19,11 +23,12 @@ export function createWalkPhysics(J, height, start) {
     host.dispose();
   }
   try {
-    ground = createWalkGround(host, height);
+    ground = createWalkGround(host, height, solids);
     controller = createCharacterController({
       J,
       jolt: host.jolt,
       layer: host.layers.moving,
+      waterLevelAt: () => SEA.level,
       ...TRAVERSAL_PLAYER,
     });
   } catch (error) {
@@ -32,6 +37,8 @@ export function createWalkPhysics(J, height, start) {
   }
   const stepper = createFixedStep(),
     previous = {x: 0, y: 0, z: 0, heading: 0};
+  // The last place the walker stood with dry feet.
+  const shore = {...start};
   let home = start,
     intent;
   function remember() {
@@ -41,13 +48,17 @@ export function createWalkPhysics(J, height, start) {
     previous.z = z;
     previous.heading = controller.heading;
   }
-  // Puts the walker at a start, or back at the last one.
-  function place(at = home) {
-    home = at;
+  function put(at) {
     ground.update(at.x, at.z, true);
     controller.teleport(at.x, height(at.x, at.z) + PLACE.above, at.z, at.heading);
     stepper.reset();
     remember();
+  }
+  // Puts the walker at a start, or back at the last one.
+  function place(at = home) {
+    home = at;
+    Object.assign(shore, at);
+    put(at);
   }
   function advance(t) {
     remember();
@@ -66,15 +77,27 @@ export function createWalkPhysics(J, height, start) {
     },
     place,
     // asked: {moveX, moveZ, run, jump}, the controller's own input.
-    // Returns false when the walker had to be put back at the last start.
+    // Returns nothing while the walker goes on, 'edge' when they left the
+    // loaded ground and were put back at the last start, 'deep' when the
+    // sea got too deep and they were put back where their feet were last dry.
     step(dt, asked) {
       intent = asked;
       ground.update(controller.position.x, controller.position.z);
       stepper.advance(dt, advance);
       const {x, y, z} = controller.position;
-      if (Number.isFinite(y) && y > height(x, z) - PLACE.under) return true;
-      place();
-      return false;
+      if (!Number.isFinite(y) || y < height(x, z) - PLACE.under) {
+        place();
+        return 'edge';
+      }
+      if (SEA.level - y > SEA.deep) {
+        put(shore);
+        return 'deep';
+      }
+      if (controller.grounded && y >= SEA.level) {
+        shore.x = x;
+        shore.z = z;
+        shore.heading = controller.heading;
+      }
     },
     dispose,
   };
