@@ -364,3 +364,20 @@ test('hedges, walls and gates stay off the roads and stand on the ground', {skip
   for (let i = 0; i < solid.count; i++) assert.ok(world.roadGap(solid.getX(i), solid.getZ(i)) > -1.5);
   drawn.dispose();
 });
+
+test('fronts read on photos find their walls, and their openings fit under the eaves', {skip: place.id !== 'babeau'}, async () => {
+  const {matchFronts, createSeenFronts} = await import('../../bench/demo-flyby/seen-fronts.js');
+  const fronts = JSON.parse(readFileSync(new URL('fronts.json', folder), 'utf8'));
+  // Every wall as the district cuts it: one edge per side of the outline.
+  const edges = fronts.map(({from: [ax, az], to: [bx, bz]}) => {
+    const length = Math.hypot(bx - ax, bz - az);
+    return {x: (ax + bx) / 2, z: (az + bz) / 2, c: (bx - ax) / length, s: (az - bz) / length, span: length / 2};
+  });
+  const seen = matchFronts({hull: {edges}}, fronts);
+  assert.ok(new Set(seen.map((s) => s.front)).size === fronts.length);
+  const entry = {seen, b: {top: 1000}};
+  const drawn = createSeenFronts({scene: new Scene(), entries: [entry], height: world.heightAt, shared: {}, lighting: ''});
+  drawn.update(new PerspectiveCamera(), {quayCounts: true, footprints: true});
+  assert.ok(drawn.drawn > 95, String(drawn.drawn));
+  drawn.dispose();
+});

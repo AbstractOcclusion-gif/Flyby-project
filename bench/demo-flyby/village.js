@@ -196,6 +196,7 @@ export function createVillage(data, world, shared, lighting, buildings, colours)
   let lastCone, lastReach;
   return {
     mesh: group,
+    entries: district?.entries,
     // Preserve hidden casters when the colour pass culls a street behind us.
     // Survey and template depth shaders use the same roof vertices as the colour pass.
     castInto(parent, material) {

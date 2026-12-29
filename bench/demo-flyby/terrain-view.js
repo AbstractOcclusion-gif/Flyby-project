@@ -8,6 +8,7 @@ import {createOverhead} from './overhead.js';
 import {admitLonePlants, rootHeight} from './cover.js';
 import {reliefBounds, stoneGLSL} from './relief.js';
 import {createUnderstory} from './understory.js';
+import {createSeenFronts} from './seen-fronts.js';
 import {createEnclosures, loadEnclosures} from './enclosures.js';
 import {showerSurface} from './shower-shader.js';
 import {bankShader} from './bank-shader.js';
@@ -363,6 +364,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const enclosures =
     limits &&
     createEnclosures({scene, data: limits, world, height: ground, site: networks?.site, shared, lighting: illumination});
+  const fronts = village.entries && createSeenFronts({scene, entries: village.entries, height: ground, shared, lighting: illumination});
   const gardenOptions = {enclosures: true};
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let exposed = false;
@@ -423,6 +425,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
         for (const ring of clip.rings) cullSeabed(ring, exposed);
       }
       landmarks.update(camera);
+      fronts?.update(camera, detail.district);
       enclosures?.update(camera, gardenOptions.enclosures, colours?.architecture?.budget?.level < 2);
       village.update(camera);
       overhead?.update(camera, changed, detail?.district.footprints);
@@ -443,6 +446,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       forest.dispose();
       plants?.dispose();
       enclosures?.dispose();
+      fronts?.dispose();
       meadow?.dispose();
       cover?.dispose();
       extra?.dispose();

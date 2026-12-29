@@ -3,6 +3,7 @@
 // to draw generic residential windows across adjoining party walls.
 // See COLLIOURE.md for Panoramax photo IDs, provenance and uncertainties.
 import {place} from './place.js';
+import {clearFronts} from './seen-fronts.js';
 const counted = [
   [
     2012,
@@ -61,6 +62,7 @@ export function planFrontage(entry, paint, j, options) {
       } else if (e.door) e.door = Math.min(e.door, e.bays);
     }
   }
+  if (options.quayCounts) clearFronts(entry, paint, j);
   const seen = observed && painted.get(id);
   if (seen) paint.set(options.storeys ? seen : [...seen.slice(0, 3), paint[j + 7], ...seen.slice(4)], j + 4);
 }
@@ -79,6 +81,7 @@ bool streetFinish(vec3 plan,vec2 cell,vec2 aa,float level,float depth,float heig
  float edge=max(.025,aa.y*2.9);
  paint=plaster;
  light=vec3(0.);
+ if(role>8.5)return true; // its openings are drawn by seen-fronts.js
  if(role>7.5){
    // Stone market gable: single high opening and one broad entrance.
    vec2 brick=metric*vec2(2.3,4.2);

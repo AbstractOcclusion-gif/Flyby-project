@@ -35,6 +35,9 @@ export const place = {
   walks: {
     babeau: {x: 1350.5, z: 1469.1, heading: -1.76, label: 'Babeau'},
     bouldoux: {x: 1925.5, z: 830, heading: -1.29, label: 'Bouldoux'},
+    square: {x: 1682.5, z: 1363.7, heading: -2.25, label: 'Village square'},
+    street: {x: 1604, z: 1346, heading: 1.22, label: 'Village street'},
+    presse: {x: 1581, z: 1420.6, heading: 2.57, label: 'Place de la Presse'},
     gardens: {x: 1793.8, z: 1179.5, heading: 2.78, label: 'Garden street'},
     donnadieu: {x: 96.6, z: 2557.6, heading: -2.75, label: 'Donnadieu'},
     stream: {x: 1497.7, z: 1559.8, heading: -1.98, label: 'Small stream'},
