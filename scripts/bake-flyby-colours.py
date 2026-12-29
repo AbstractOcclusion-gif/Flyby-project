@@ -157,7 +157,7 @@ PAIRS = [
     ('ddac84', '775440'), ('f8d2bb', '527990'), ('eda977', 'eee2cc'),
     ('e79279', '567d85'), ('e6bf9e', '815649'), ('efc3ab', '758779'),
 ]
-PAIRS = np.array([[list(bytes.fromhex(c)) for c in p] for p in PAIRS], dtype=float)
+PAIRS = np.array([[list(bytes.fromhex(c)) for c in p] for p in place.PAINTS or PAIRS], dtype=float)
 
 
 def descriptors(lot, attrs, sample, stats):
@@ -201,7 +201,7 @@ def descriptors(lot, attrs, sample, stats):
         pigment = .82*pigment + .18*np.array([186, 98, 68])
     grand = w > 19 or levels >= 5
     vivid = historic and not grand and rng.random() < .81
-    wall, trim = PAIRS[rng.integers(6, len(PAIRS)) if vivid else rng.integers(0, 6 if grand or not place.COAST else 12)]
+    wall, trim = PAIRS[rng.integers(6, len(PAIRS)) if vivid else rng.integers(0, len(PAIRS) if place.PAINTS else 6 if grand else 12)]
     finish = 0  # limewash
     if industrial:
         finish = 3

@@ -9,7 +9,9 @@ import {createRoadSampler, FIELD} from '../bench/demo-flyby/networks.js';
 import {polygonHit} from '../bench/demo-flyby/footprint.js';
 import {gradeRoads} from '../bench/demo-flyby/road-grade.js';
 import {rootHeight} from '../bench/demo-flyby/cover.js';
-const asset = (p) => new URL('../bench/demo-flyby/assets/' + p, import.meta.url);
+// For another place: PLACE=<id> node --import ./tests/place-hook.mjs scripts/bake-flyby-streets.mjs
+const PLACE = process.env.PLACE;
+const asset = (p) => new URL(`../bench/demo-flyby/${PLACE ? 'places/' + PLACE : 'assets'}/` + p, import.meta.url);
 const bytes = (p) => Uint8Array.from(readFileSync(asset(p))).buffer;
 const read = (p) => Uint8Array.from(gunzipSync(bytes(p + '.gz'))).buffer;
 const world = decodeCoast(read('collioure')),
@@ -37,6 +39,14 @@ function block(outline) {
     }
 }
 const lots = new Int16Array(bytes('buildings.bin'));
+// In the country only a village is lit, not every farm.
+const VILLAGE = {within: 80, houses: 9}; // m around a lamp, and buildings there
+function inVillage(x, z) {
+  if (!PLACE) return true;
+  let houses = 0;
+  for (let i = 0; i < lots.length; i += 8) houses += Math.hypot(lots[i] / 4 - x, lots[i + 1] / 4 - z) < VILLAGE.within;
+  return houses >= VILLAGE.houses;
+}
 decodeDistrict(read('district')).records.forEach(({coords, sizes}, i) => {
   block(
     Array.from({length: sizes[0]}, (_, j) => [
@@ -67,6 +77,7 @@ for (let i = 0; i < FIELD.size ** 2; i++) {
     dz = raw[4 * i + 3] - raw[4 * i + 1],
     len = Math.hypot(dx, dz);
   if (len < 5 || !sample(x, z, road) || road.rail || road.distance > 0.45) continue;
+  if (!inVillage(x, z)) continue;
   const side = dz < 0 || (dz === 0 && dx < 0) ? -1 : 1;
   candidates.push({
     x,

@@ -22,6 +22,8 @@ BOTTOM = TOP - SQUARE
 TOWN = (0, 450, 940) if COAST else (0, 0, 0)
 # Centre of the 1.6 km square with the sharper photo, on the 800 m grid of the colour bake.
 CLOSE_UP = _survey.get('closeUp', (0, 800))
+# sRGB pairs of render and joinery for a place without a colour chart of its own.
+PAINTS = _survey.get('paints')
 # Cells of 1.5 m between the origin and the north edge of the fine relief.
 RELIEF_ROWS = _survey.get('reliefRows', 667)
 # Queries that stay under the 5000 records of one WFS reply.

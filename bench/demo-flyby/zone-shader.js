@@ -1,8 +1,9 @@
 import {REGION} from './coast.js';
+import {place} from './place.js';
 import {ZONES, SIDE, CELL, LEFT, NORTH} from './fog-zones.js';
 
 // Maintain independent high and low integrals. The low layer is bounded below
-// the 520 m cumulus base so order along any ray is unambiguous.
+// the cumulus base so order along any ray is unambiguous.
 export function addZoneMarch(source) {
   if (!source.includes('vec3 dir=normalize(ray);') || !source.includes('void main(){'))
     throw Error('Missing flight ray');
@@ -32,6 +33,7 @@ void main(){
   drawHigh();
   if(zoneSteps<1. || zoneSigma<=0. || fogProfile.w<=0.)return;
   vec3 o=cameraWorld[3].xyz;
+  o.y-=${place.floor}.;
   bool behind=lowDir.y<0.;
   if(behind && gl_FragColor.a<.01)return;
   float fall=fogProfile.z*.4;

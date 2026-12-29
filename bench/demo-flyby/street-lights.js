@@ -216,7 +216,8 @@ export function createStreets(scene, terrain, relief) {
       posts.visible = options.lampPosts.value && posts.count > 0;
       points.visible = options.lampPoints.value && power > 0.001;
       hasAir = false;
-      const limit = level < 2 ? 6 : capacity;
+      // Leave room for the lights others put in the rig, as the car's.
+      const limit = Math.min(level < 2 ? 6 : capacity, capacity - (rig.count - pool.length));
       selected.length = 0;
       if (power > 0.001 && (options.lampPools.value || options.lampAir.value)) {
         camera.getWorldDirection(look);
@@ -269,7 +270,7 @@ vec3 lampIrradiance(vec3 p,vec3 n){
  for(int i=0;i<LIGHT_RIG_CAPACITY;i++){
    if(i>=uRigCount)break;
    vec3 delta=uRigPosition[i]-p;
-   if(dot(delta,delta)>uRigShape[i].x*uRigShape[i].x||delta.y<0.)continue;
+   if(dot(delta,delta)>uRigShape[i].x*uRigShape[i].x)continue;
    vec3 L;
    vec3 energy=lightRigAt(i,p,L);
    sum+=energy*max(0.,dot(n,L));

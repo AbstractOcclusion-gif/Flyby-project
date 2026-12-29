@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {configureTexture} from '../../src/core/data-texture.js';
 import {loadPacked} from './coast.js';
+import {place} from './place.js';
 
 // Slices of walls.gz in order, and the metres one repeat covers. Both match
 // scripts/bake-flyby-walls.py.
@@ -11,7 +12,6 @@ const slice = Object.fromEntries(Object.keys(SKINS).map((name, i) => [name, i]))
 const BARE = {schist: [134, 113, 91], brick: [171, 104, 76], block: [172, 168, 158], concrete: [178, 174, 165]};
 const MODES = {plain: 0, worn: 1, bare: 2};
 const OLD = 2; // last age class whose render was laid straight on stone
-const BARE_SHARE = 0.24; // of the old stone houses, shown without render
 
 // Cerema wall codes: 1 stone, 2 millstone, 3 concrete, 4 brick, 5 block.
 const structure = ({wall, age}) =>
@@ -22,7 +22,7 @@ export function skinFor(record, type, seed) {
   const under = structure(record);
   const old = record.age > 0 && record.age <= OLD;
   if (type === 'shed') return record.wall ? {top: under, under, mode: 'bare'} : null;
-  if (old && under === 'schist' && type === 'fisher' && seed < BARE_SHARE) return {top: 'schist', under, mode: 'bare'};
+  if (old && under === 'schist' && type === 'fisher' && seed < place.facades.bareStone) return {top: 'schist', under, mode: 'bare'};
   if (type === 'block') return {top: 'concrete', under, mode: 'plain'};
   return old ? {top: 'lime', under, mode: 'worn'} : {top: 'render', under, mode: 'plain'};
 }

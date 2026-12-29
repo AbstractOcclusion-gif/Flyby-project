@@ -1,5 +1,6 @@
 import {DataTexture, LinearFilter, MathUtils, Vector4} from 'three';
 import {REGION} from './coast.js';
+import {place} from './place.js';
 
 const {clamp, smoothstep, lerp} = MathUtils;
 export const GRID = 512,
@@ -94,7 +95,7 @@ export function bakeValleys(ground) {
         bowl += 0.65 * (a + b) + 0.35 * (c + d);
         coast += Number(a > 0) + Number(b > 0) + Number(c > 0) + Number(d > 0);
       }
-      const sea = h[i] <= 0;
+      const sea = place.coast && h[i] <= 0;
       const relief = bowl / 8 - y;
       const slope = Math.hypot(at(i + 1) - at(i - 1), at(i + GRID) - at(i - GRID)) / (2 * PITCH);
       const concave = smoothstep(relief, 1, 56),
@@ -102,7 +103,9 @@ export function bakeValleys(ground) {
       const pocket = (0.54 * enclosed + 0.46 * concave) * (1 - smoothstep(slope, 0.16, 0.48));
       // Coastal moisture requires water as well as land. Flat farmland
       // at low elevation should not look like the open mouth of a bay.
-      const marine = smoothstep(coast, 0, 4) * (sea ? 1 : smoothstep(16 - coast, 0, 3)) * (0.7 + 0.24 * concave);
+      const marine = !place.coast
+        ? 0
+        : smoothstep(coast, 0, 4) * (sea ? 1 : smoothstep(16 - coast, 0, 3)) * (0.7 + 0.24 * concave);
       const edge = smoothstep(Math.min(x, z, GRID - 1 - x, GRID - 1 - z) - border, 0, 9);
       const strength =
         (sea ? marine : Math.max(pocket, marine * 0.77 * (1 - smoothstep(y, 2, 48)))) *

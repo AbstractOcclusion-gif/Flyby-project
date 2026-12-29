@@ -15,6 +15,7 @@ import {showRoad} from './road-finish.js';
 import {starts, approachHeight, junctionBounds} from './drive-road.js';
 import {createGroundLight} from './ground-light.js';
 import {sceneSolids} from './walk-solids.js';
+import {createHeadlights} from './headlights.js';
 let runtime;
 const $ = (id) => document.getElementById(id);
 // One Jolt module for every mode that stands on the ground.
@@ -96,7 +97,8 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
     shell.material.vertexColors = true;
   }
   scene.add(model, ...wheels);
-  const light = createGroundLight(scene, model);
+  const light = createGroundLight(scene, model),
+    headlights = open && createHeadlights(scenery.streets.rig);
   const contact = new T.MeshBasicMaterial({
     color: 0x100d0b,
     transparent: true,
@@ -270,6 +272,7 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
         dash?.flash,
       );
       pavement?.update(position, rain, nose, beams);
+      if (headlights) headlights.update(position, nose, beams);
       streets?.update(position);
       if (net && hud) {
         if (net.project(position.x, position.z, progress)) {
@@ -373,6 +376,7 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       scenery.streets.setRoadLayer(null);
       surface.restore();
       light.dispose();
+      if (headlights) headlights.dispose();
       scene.remove(model, ...wheels, shadow);
       shadow.geometry.dispose();
       shadow.material.dispose();

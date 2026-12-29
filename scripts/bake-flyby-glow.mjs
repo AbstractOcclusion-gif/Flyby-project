@@ -4,7 +4,9 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {BAY, SOUTH} from '../bench/demo-flyby/coast.js';
 import {glowSize} from '../bench/demo-flyby/city-glow.js';
-const asset = (p) => new URL('../bench/demo-flyby/assets/' + p, import.meta.url);
+// For another place: PLACE=<id> node --import ./tests/place-hook.mjs scripts/bake-flyby-glow.mjs
+const PLACE = process.env.PLACE;
+const asset = (p) => new URL(`../bench/demo-flyby/${PLACE ? 'places/' + PLACE : 'assets'}/` + p, import.meta.url);
 const {lamps} = JSON.parse(readFileSync(asset('streets.json')));
 const lots = new Int16Array(Uint8Array.from(readFileSync(asset('buildings.bin'))).buffer);
 const n = glowSize,

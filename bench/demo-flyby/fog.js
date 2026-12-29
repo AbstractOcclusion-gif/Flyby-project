@@ -5,6 +5,9 @@ import {zoneUniforms, bakeZones, zoneStrength} from './fog-zones.js';
 import {addZoneMarch} from './zone-shader.js';
 import {bankShader} from './bank-shader.js';
 import {makeField, column} from './bank-field.js';
+
+// The shaders and the maps of the mist count heights from the valley floor.
+const FLOOR = place.floor;
 const {smoothstep} = MathUtils;
 const settings = (bankDensity, bankLevel, bankHeight, bankCoverage, bankScale, bankPuffiness, bankDrift) => ({
   bankDensity,
@@ -87,7 +90,7 @@ export function createFog(view, volume, wind, weather) {
     volume.fragmentShader.replace(
       'float dist=mix(visible,',
       `
-   if(fogProfile.x>0. && trans<.999 && cameraWorld[3].y<fogProfile.y+fogProfile.z*1.55){
+   if(fogProfile.x>0. && trans<.999 && cameraWorld[3].y<${FLOOR}.+fogProfile.y+fogProfile.z*1.55){
      float opacity=1.-trans;
      lit=opacity*bankColour(lit/opacity,cameraWorld[3].xyz,dir*(moment/opacity));
    }
@@ -104,7 +107,7 @@ export function createFog(view, volume, wind, weather) {
     zones,
     climate,
     mode: 'Auto',
-    path: 'C',
+    path: place.mist,
     preset: 'Valley dawn',
     manual: {...BANKS['Valley dawn']},
     detail: 2,
@@ -170,13 +173,15 @@ export function createFog(view, volume, wind, weather) {
       const zone = this.active === 'D' || procedural;
       if (procedural && !climate.possible) return;
       if ((!v.x && !zone) || !v.w) return;
+      const ground = (x, z) => scenery.ground(x, z) - FLOOR,
+        above = {x: eye.x, y: eye.y - FLOOR, z: eye.z};
       if (zone)
         zones.zoneMap.value = procedural
-          ? (valleyMap ??= bakeValleys(scenery.ground))
-          : (fixedMap ??= bakeZones(scenery.ground));
+          ? (valleyMap ??= bakeValleys(ground))
+          : (fixedMap ??= bakeZones(ground));
       if (this.active === 'C' && !u.fogField.value) {
         // Undo the cloud drift in region() to keep the initial bake independent of first use.
-        u.fogField.value = makeField(scenery.ground, (x, z) => air.region(x + wind.x * 0.6, z + wind.y * 0.6));
+        u.fogField.value = makeField(ground, (x, z) => air.region(x + wind.x * 0.6, z + wind.y * 0.6));
       }
       const d = volume.uniforms.dusk.value,
         f = volume.uniforms.flightLight.value;
@@ -186,18 +191,18 @@ export function createFog(view, volume, wind, weather) {
       lastWind.copy(wind);
       u.fogShadowOffset.value
         .set(dir.x, dir.z)
-        .multiplyScalar((place.cloudBase - v.y - v.z * 0.3) / Math.max(0.08, dir.y))
+        .multiplyScalar((place.cloudBase - FLOOR - v.y - v.z * 0.3) / Math.max(0.08, dir.y))
         .sub(wind);
       u.fogWeights.value.copy(f);
       tintBanks(u, {elevation: dir.y, dusk: d, day: f.w, tint: p.bankAmbientTint, storm, rain, flash});
       // Match the near FogExp2 attenuation at chase distance without touching HUD or lens.
       const sigma = procedural
-        ? zones.zoneSigma.value * localMist(valleyMap, eye, climate.forcing, p.bankLevel, p.bankHeight) * v.w
+        ? zones.zoneSigma.value * localMist(valleyMap, above, climate.forcing, p.bankLevel, p.bankHeight) * v.w
         : zone
           ? zones.zoneSigma.value *
-            zoneStrength(zones.zoneMap.value, eye, zones.zoneMask.value, p.bankLevel, p.bankHeight) *
+            zoneStrength(zones.zoneMap.value, above, zones.zoneMask.value, p.bankLevel, p.bankHeight) *
             v.w
-          : v.x * v.w * column(eye.y, eye.y, 1, v.y, v.z);
+          : v.x * v.w * column(above.y, above.y, 1, v.y, v.z);
       this.near = Math.sqrt(sigma / 24);
     },
     dispose() {

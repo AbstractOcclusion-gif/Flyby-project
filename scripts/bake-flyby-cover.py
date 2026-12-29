@@ -81,8 +81,23 @@ def zone_mask():
             mask.paste(tag, (0,0,SIZE,SIZE), stamp)
     return np.array(mask)
 
+# Share of ground under grass, by crop code of the farm parcel survey (RPG).
+MEADOWS = {'PPH': .85, 'PTR': .9, 'LUZ': .9, 'MLG': .85, 'SPH': .7, 'SPL': .55}
+
+def meadows():
+    mask = Image.new('L', (SIZE,SIZE))
+    for f in vectors('RPG.LATEST:parcelles_graphiques') if not place.COAST else []:
+        share = MEADOWS.get(f['properties']['code_cultu'])
+        for rings in f['geometry']['coordinates'] if share else []:
+            stamp = Image.new('1', mask.size)
+            for k, ring in enumerate(rings):
+                ImageDraw.Draw(stamp).polygon(xy(ring), fill=int(k==0))
+            mask.paste(round(255*share), (0,0,SIZE,SIZE), stamp)
+    return np.array(mask)/255
+
 def cover():
     zones=zone_mask()
+    grass=meadows()
     # Read the north-first orthophoto in strips. Suppress grey paving, red
     # roofs, deep shadow and blue water. Woodland gets sparser ground cover.
     photo=Image.open(ASSETS/'bay.webp').convert('RGB').resize((SIZE,SIZE), Image.Resampling.BILINEAR)
@@ -92,6 +107,8 @@ def cover():
         green=np.clip((g-b-3)/19,0,1)*np.clip((g-r+15)/21,0,1)
         light=np.clip((g-21)/35,0,1)*np.clip((205-g)/42,0,1)
         density=np.clip((green+.36*(z==8)+.22*(z==16))*light,0,1)
+        # A mown meadow is straw yellow on a summer photo.
+        density=np.maximum(density,grass[start:start+250])
         z+=np.where(z<32,np.round(density*7),0).astype('u1')
     # Upper canopy proxy: local upper quartile of the 50 cm height model,
     # grouped in 4 m cells. Zero means no coverage. 1 = measured low cover.

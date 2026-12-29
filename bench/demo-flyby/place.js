@@ -12,6 +12,11 @@ export const place = {
   coast: true,
   observer: {latitude: 42.526, longitude: 3.085}, // degrees, for the sky
   cloudBase: 520, // m above the sea
+  floor: 0, // m, lowest ground the mist lies on. All its heights are counted from here
+  mist: 'C', // way the mist is drawn at first, a letter of fog.path
+  // What the façades are like where no photo shows them: painted in strong
+  // colours, share of old stone houses without render, share with balconies.
+  facades: {vivid: true, bareStone: 0.24, balconies: 1},
   lots: 6548, // buildings in the survey
   closeUp: {x: 0, z: 800}, // m, centre of the 1.6 km square with the sharper photo
   // An inland place adds the URLs of its `trees` and of their `treeViews` (canopy.js), and of its `rivers`.

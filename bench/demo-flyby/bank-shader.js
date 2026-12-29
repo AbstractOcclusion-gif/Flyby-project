@@ -1,4 +1,5 @@
 import {SPAN} from './bank-field.js';
+import {place} from './place.js';
 
 // Same HDR transfer for opaque fragments, the sky and the premultiplied part
 // of a cloud. The latter uses its optical moment, never a hard cloud depth.
@@ -43,7 +44,7 @@ vec3 bankColour(vec3 col,vec3 origin,vec3 delta){
  if(fogProfile.x<=0. || fogProfile.w<=0.)return col;
  float base=fogProfile.y,H=fogProfile.z;
  float top=base+H*(fogShape.z>0.?1.55:1.);
- float y=origin.y, endY=y+delta.y;
+ float y=origin.y-${place.floor}., endY=y+delta.y;
  if(min(y,endY)>=top)return col;
  float dist=length(delta);
  float mean=bankColumn(y,endY,base,H);

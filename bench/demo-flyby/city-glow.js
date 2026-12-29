@@ -15,7 +15,7 @@ vec3 underCloud(vec3 at, float opacity, float path, float above){
  float rim=max(abs(uv.x-.5),abs(uv.y-.5));
  if(rim>=.5)return vec3(0.);
  vec2 flux=textureLod(townUplight,uv,0.).rg;
- float high=smoothstep(540.,1420.,at.y);
+ float high=smoothstep(${place.cloudBase + 20}.,${place.cloudBase + 900}.,at.y);
  float source=mix(flux.r,flux.g,.18+.82*high)*(1.-smoothstep(.41,.5,rim));
  float lift=1./(1.+max(0.,at.y-${place.cloudBase}.)*.00175);
  float through=mix(.28+.72*opacity,.08+.58*(1.-opacity),above);

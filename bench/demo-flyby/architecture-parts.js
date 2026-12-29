@@ -1,4 +1,5 @@
 import {finish as F} from './architecture-batch.js';
+import {place} from './place.js';
 import {TYPES} from './true-colours.js';
 
 const iron = 0x343737,
@@ -215,6 +216,7 @@ export function frontage(a, b, k, p, near, full, edge) {
         !shop &&
         !overRoad &&
         (!type || type.balconies) &&
+        fract(41 * seed) < place.facades.balconies &&
         f < levels - 1 &&
         b.cover[k] < 156 &&
         rand > 0.16 &&

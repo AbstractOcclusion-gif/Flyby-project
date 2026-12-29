@@ -8,6 +8,9 @@ export const place = {
   coast: false,
   observer: {latitude: 43.46, longitude: 2.58},
   cloudBase: 1300, // clear of the ridge, 1013 m
+  floor: 280, // the Thoré where it leaves the square
+  mist: 'E',
+  facades: {vivid: false, bareStone: 0.4, balconies: 0.15},
   lots: 2360,
   closeUp: {x: 0, z: -800},
   reliefRows: 1334,

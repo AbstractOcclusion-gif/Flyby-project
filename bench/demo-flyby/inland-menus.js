@@ -5,6 +5,8 @@ export function inlandMenus($, place) {
   document.title = 'Flyby 17 · ' + place.name;
   document.querySelector('#splash span').textContent = 'Loading ' + place.name + '…';
   $('walkStart').textContent = 'Walk ' + place.name;
+  // The named pockets of mist are Collioure's.
+  [...$('fogPaths').children].find((b) => b.textContent.startsWith('D')).remove();
   $('driveStart').textContent = 'Drive ' + place.name;
   const [, country] = $('driveLimit').options;
   country.textContent = 'Country · 40 km/h';

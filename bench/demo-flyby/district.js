@@ -264,7 +264,7 @@ export function surveyVillage(
           paint.set([148, 155, 158, model === 'hall' ? 7 : 3, 200, 196, 180], j);
         } else if (entry.type) {
           const {wall, wood, vivid} = entry.type;
-          if (vivid) {
+          if (vivid && place.facades.vivid) {
             saturate(paint, j + 4, vivid[0]);
             saturate(paint, j + 8, vivid[1]);
           }

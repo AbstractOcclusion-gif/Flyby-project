@@ -15,6 +15,10 @@ import {createBuildings} from '../../bench/demo-flyby/buildings.js';
 import {rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
 import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
+import {bakeValleys, localMist, newClimate, updateClimate} from '../../bench/demo-flyby/valley-climate.js';
+import {createHeadlights} from '../../bench/demo-flyby/headlights.js';
+import {createStreets} from '../../bench/demo-flyby/street-lights.js';
+import {PerspectiveCamera, Scene, Vector3} from 'three';
 import initJolt from 'jolt-physics';
 import {conductorSpans} from '../../bench/demo-flyby/power/conductors.js';
 import {gradeRoads} from '../../bench/demo-flyby/road-grade.js';
@@ -170,4 +174,52 @@ test('a car follows the main road through the village without leaving it', async
   } finally {
     car.dispose();
   }
+});
+
+test('at dawn the mist lies in the valley, under the ridge, and it is gone at noon', () => {
+  const map = bakeValleys((x, z) => world.heightAt(x, z) - place.floor);
+  const weather = {weightsByName: {'cloudy 1': 1}, temperature: 12, wind: 2};
+  const at = (x, z, hour, height) => {
+    const day = {hour, sunDir: {y: Math.max(0, Math.sin(((hour - 6.2) / 12) * Math.PI))}};
+    const {forcing} = updateClimate(newClimate(), weather, day);
+    return localMist(map, {x, y: world.heightAt(x, z) + height - place.floor, z}, forcing, 7, 48);
+  };
+  let low = 0,
+    noon = 0,
+    high = 0;
+  for (let x = -3500; x <= 3500; x += 250)
+    for (let z = SOUTH - BAY / 2; z < SOUTH + BAY / 2; z += 250) {
+      const h = world.heightAt(x, z);
+      if (h < 340) low = Math.max(low, at(x, z, 6.4, 5));
+      if (h > 850) high = Math.max(high, at(x, z, 6.4, 5));
+      noon = Math.max(noon, at(x, z, 13, 5));
+    }
+  assert.ok(low > 0.3 && high < 0.02 && noon < 0.02, [low, high, noon].join());
+});
+
+test('lamps stand beside village streets, and leave the car its headlights', () => {
+  const {lamps} = JSON.parse(readFileSync(new URL('streets.json', folder))),
+    lots = new Int16Array(bytes('buildings.bin')),
+    road = {};
+  assert.ok(lamps.length > 100);
+  for (const [x, z] of lamps) {
+    assert.ok(sample(x, z, road) && road.distance > road.half);
+    let houses = 0;
+    for (let i = 0; i < lots.length; i += 8) houses += Math.hypot(lots[i] / 4 - x, lots[i + 1] / 4 - z) < 90;
+    assert.ok(houses >= 9);
+  }
+  const {x, z} = place.drives.village,
+    y = near(x, z);
+  const streets = createStreets(new Scene(), {shared: {}, illumination: '', heightAt: near}, {version: 1});
+  const beam = createHeadlights(streets.rig);
+  beam.update({x, y, z}, new Vector3(1, 0, 0), 1);
+  const camera = new PerspectiveCamera();
+  camera.position.set(x, y + 3, z);
+  camera.updateMatrixWorld();
+  streets.update(camera, -0.5, 4, 640);
+  const {uRigCount, uRigPosition} = streets.rig.lights.uniforms;
+  assert.ok(uRigCount.value > 1);
+  assert.ok(uRigPosition.value.slice(0, uRigCount.value).some((p) => p.distanceTo(new Vector3(x, y, z)) < 3));
+  beam.dispose();
+  streets.dispose();
 });
