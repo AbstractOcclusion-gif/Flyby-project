@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {freshLightGLSL, freshwaterGLSL} from './water/freshwater.js';
 import {float, LUMA, PAINT} from './road-surface.js';
-import {BED, streamBedGLSL} from './stream-bed.js';
+import {BED, CURRENT, streamBedGLSL} from './stream-bed.js';
+import {loadPacked} from './coast.js';
+import {configureTexture} from '../../src/core/data-texture.js';
 import {createSampler, FLOW, loadField, nearestGLSL} from './segment-field.js';
 
 // Streams and ponds of an inland place, painted on the ground in the measured
@@ -30,16 +32,19 @@ vec3 mirrorSky(vec3 lit,vec3 p,float shade){
 const surface = (count) => `
 ${nearestGLSL(names, count, FLOW)}
 uniform float riversOn;
-uniform bool stonyStreams;
+uniform bool stonyStreams,flowingRivers;
 ${streamBedGLSL(DRY.colour)}
 vec3 riverSurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  vec3 kind;
  float edge,span,along;
  if(riversOn<.5||footprint>${float(FADE[1])}||!nearestWater(p,uv,kind,edge,span,along))return albedo;
- if(stonyStreams&&kind.x>0.&&kind.x<${float(BED.widest)})
-  return stonyStream(albedo,p,kind,edge,riverHeading,riverTime,footprint,1.-smoothstep(${float(FADE[0])},${float(FADE[1])},footprint));
+ float fade=1.-smoothstep(${float(FADE[0])},${float(FADE[1])},footprint);
+ if(kind.x>0.&&kind.x<${float(BED.widest)}?stonyStreams:flowingRivers&&kind.x>0.&&kind.y>.5)
+  return kind.x<${float(BED.widest)}
+   ?stonyStream(albedo,p,kind,edge,riverHeading,riverTime,footprint,fade)
+   :currentRiver(albedo,p,riverHeadingStation,riverHeadingSide,riverHeading,riverTime,footprint,fade);
  float soft=max(footprint,${float(SOFT)});
- float cover=clamp(.5-edge/soft,0.,1.)*(1.-smoothstep(${float(FADE[0])},${float(FADE[1])},footprint));
+ float cover=clamp(.5-edge/soft,0.,1.)*fade;
  if(kind.x>0.)cover*=min(1.,2.*kind.x/soft);
  if(cover<.003)return albedo;
  if(kind.y<.5){
@@ -55,12 +60,26 @@ vec3 riverSurface(vec3 albedo,vec2 p,vec2 uv,float footprint){
  return mix(albedo,water,cover);
 }`;
 
-export async function loadRivers(url, table, site) {
-  const field = await loadField(url, (bytes) => site?.paint({bytes, table}));
+export function decodeCurrent(buffer) {
+  const {side, rows} = CURRENT,
+    layers = buffer.byteLength / (side * rows * 4);
+  if (!Number.isInteger(layers) || !layers) throw Error('Invalid river current');
+  const current = new T.DataArrayTexture(new Uint8Array(buffer), side, rows, layers);
+  configureTexture(current, {filter: 'mipmap'});
+  current.needsUpdate = true;
+  return current;
+}
+
+export async function loadRivers({rivers: url, current: currentUrl}, table, site) {
+  const [field, current] = await Promise.all([
+    loadField(url, (bytes) => site?.paint({bytes, table}), true),
+    loadPacked(currentUrl).then(decodeCurrent),
+  ]);
   const sample = createSampler(field.bytes, table),
     time = {value: 0},
     on = {value: 1},
     stony = {value: true},
+    flowing = {value: true},
     found = {};
   return {
     glsl,
@@ -72,12 +91,17 @@ export async function loadRivers(url, table, site) {
       riverTime: time,
       riversOn: on,
       stonyStreams: stony,
+      flowingRivers: flowing,
+      riverCurrent: {value: current},
     },
     set enabled(state) {
       on.value = state ? 1 : 0;
     },
     set stony(state) {
       stony.value = state;
+    },
+    set flowing(state) {
+      flowing.value = state;
     },
     // Nothing grows where water stands all year. Written like a road sampler, but true only in the water.
     attach(world) {
@@ -86,6 +110,9 @@ export async function loadRivers(url, table, site) {
     update(dt) {
       time.value += dt;
     },
-    dispose: field.dispose,
+    dispose() {
+      field.dispose();
+      current.dispose();
+    },
   };
 }

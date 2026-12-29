@@ -171,6 +171,9 @@ async function start() {
   $('stonyCheck').onchange = () => {
     networks.rivers.stony = $('stonyCheck').checked;
   };
+  $('currentCheck').onchange = () => {
+    networks.rivers.flowing = $('currentCheck').checked;
+  };
   $('wallCheck').onchange = () => {
     networks.walls = $('wallCheck').checked;
   };

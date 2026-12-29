@@ -78,7 +78,8 @@ def downhill(sections):
         high[s['first']] = max(high.get(s['first'], -np.inf), s['high'][0])
     for s in sections:
         level = CUT * s['low'] + (1 - CUT) * s['high']
-        level = np.convolve(np.pad(level, SMOOTH // 2, mode='edge'), np.ones(SMOOTH) / SMOOTH, mode='valid')
+        if not s.get('wide'):  # a river keeps its weirs sharp
+            level = np.convolve(np.pad(level, SMOOTH // 2, mode='edge'), np.ones(SMOOTH) / SMOOTH, mode='valid')
         ends = [CUT * low.get(s[e], v) + (1 - CUT) * high.get(s[e], v) for e, v in (('first', level[0]), ('last', level[-1]))]
         level[0], level[-1] = ends
         level = np.minimum.accumulate(np.maximum(level, ends[1]))
@@ -113,13 +114,14 @@ def pack(sections, ground):
     rows, falls = [], 0
     for s in sections:
         lengths, _ = stations_of(s['line'])
-        at, heights = stepped(s['stations'], s['level'])
+        at, heights = s['profile'] = stepped(s['stations'], s['level'])
         falls += int((-np.diff(heights) / np.diff(at) > 2 * STEEP).sum())
         stops = np.unique(np.concatenate([lengths, at]))
         points, levels = along(s['line'], lengths, stops), np.interp(stops, at, heights)
+        halves = np.interp(stops, lengths, s['halves']) if s['wide'] else np.full(len(stops), s['half'])
         for k in range(len(stops) - 1):
             rows.append([*points[k] * UNITS[0], *points[k + 1] * UNITS[0], levels[k] * UNITS[1], levels[k + 1] * UNITS[1],
-                         s['half'] * UNITS[0]])
+                         halves[k] * UNITS[0]])
     rows = np.round(rows)
     if np.abs(rows).max() >= 2**15:
         raise ValueError('A stream lies too far or too high for 16 bits')

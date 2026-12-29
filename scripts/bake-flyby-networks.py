@@ -7,6 +7,7 @@ shader measures exactly, and networks.json, the surface kinds, the
 elevated spans and the walls and quays that become geometry.
 Inland, rivers.gz is a second field of the same layout for streams and ponds,
 stream-beds.gz the level of their water (flyby_streams.py),
+river-current.gz how the wide ones flow (flyby_current.py),
 and networks.json also carries their kinds and the high-voltage lines.
 """
 from pathlib import Path
@@ -20,7 +21,6 @@ import numpy as np
 from PIL import Image
 
 import flyby_place as place
-import flyby_streams
 
 ASSETS = place.ASSETS
 # Same Lambert-93 origin and 8 km bay as bake-flyby.py. Z increases south.
@@ -207,8 +207,9 @@ class Field:
         self.ends += [[*p, *q, 0.0] for p, q in zip(a, b)]
         self.kind += [self.kind_of(0.0, wet, SHORE)] * len(a)
 
-    def bytes(self):
-        """Endpoint offsets from each texel centre, then a kind index and a dash phase per texel."""
+    def bytes(self, turns=False):
+        """Endpoint offsets from each texel centre, then a kind index and a dash phase per texel.
+        turns: also a byte per texel with the number of whole periods before that phase."""
         ends = np.array(self.ends, dtype=np.float64)
         j, i = np.nonzero(self.segment >= 0)
         s = self.segment[j, i]
@@ -230,9 +231,13 @@ class Field:
         kinds = np.zeros((SIZE, SIZE, 2), dtype=np.uint8)
         kinds[j, i, 0] = np.array(self.kind)[s]
         # Where the kept piece starts along its road, as a share of the dash period.
-        phase = (ends[s, 4] + t0 * length) % self.period / self.period
-        kinds[j, i, 1] = np.round(phase * 256).astype(np.int64) % 256
-        return segments.tobytes() + kinds.tobytes()
+        phase = np.round((ends[s, 4] + t0 * length) / self.period * 256).astype(np.int64)
+        kinds[j, i, 1] = phase % 256
+        if not turns:
+            return segments.tobytes() + kinds.tobytes()
+        whole = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        whole[j, i] = phase // 256 % 256
+        return segments.tobytes() + kinds.tobytes() + whole.tobytes()
 
 
 def spaced(points, gap):
@@ -355,6 +360,8 @@ def settle(line, ground):
 
 
 def rivers():
+    import flyby_current
+    import flyby_streams
     from shapely.geometry import Point, Polygon
     field, ground = Field(FLOW_PERIOD), Ground()
     ponds, beds = [], []
@@ -377,7 +384,15 @@ def rivers():
             first, last = (tuple(np.round(line[k], 1)) for k in (0, -1))
             sections.append(dict(line=line if wide else settle(line, ground), wide=wide, first=first, last=last,
                                  wet=p['persistance'] == 'Permanent'))
+    for s in sections:
+        s['half'] = STREAM_HALF
+        if s['wide']:
+            middles = [Point(p) for p in (s['line'][:-1] + s['line'][1:]) / 2]
+            banks = [max((bed.exterior.distance(m) for bed in beds if bed.contains(m)), default=0) for m in middles]
+            s['half'] = float(np.clip(np.median(banks), *RIVER_HALF))
+    channels = flyby_current.prepare(sections, ground.at, STREAM_HALF)
     # The flow phase counts back from the mouth, so that it runs on through every junction.
+    # A wide river counts its own metres instead, from its place in the texture of the current.
     onward = {s['first']: s for s in sections}
     for s in sections:
         s['length'] = float(np.hypot(*np.diff(s['line'], axis=0).T).sum())
@@ -392,15 +407,12 @@ def rivers():
 
     widths = []
     for s in sections:
-        travelled, s['half'] = -to_mouth(s), STREAM_HALF
-        for a, b in zip(s['line'][:-1], s['line'][1:]):
+        travelled = s['station'] if s['wide'] else -to_mouth(s)
+        for k, (a, b) in enumerate(zip(s['line'][:-1], s['line'][1:])):
             half = STREAM_HALF
             if s['wide']:
-                middle = Point((a + b) / 2)
-                bank = max((bed.exterior.distance(middle) for bed in beds if bed.contains(middle)), default=0)
-                half = round(float(np.clip(bank, *RIVER_HALF)) * 2) / 2
+                half = round(float(s['halves'][k] + s['halves'][k + 1])) / 2
                 widths.append(2 * half)
-                s['half'] = max(s['half'], half)
             field.stroke(a, b, half, int(s['wet']), 0, travelled)
             travelled += float(np.hypot(*(b - a)))
     for ring, wet in ponds:
@@ -409,7 +421,9 @@ def rivers():
     print(len(sections), 'stream sections,', len(ponds), 'ponds, river width', np.percentile(widths, [10, 50, 90]),
           f'm, water on {100 * (field.edge < 0).mean():.2f}% of the bay')
     (ASSETS / 'stream-beds.gz').write_bytes(gzip.compress(flyby_streams.pack(sections, ground.anywhere), 9, mtime=0))
-    (ASSETS / 'rivers.gz').write_bytes(gzip.compress(field.bytes(), 9, mtime=0))
+    (ASSETS / 'river-current.gz').write_bytes(
+        gzip.compress(flyby_current.run(channels, ground.anywhere), 9, mtime=0))
+    (ASSETS / 'rivers.gz').write_bytes(gzip.compress(field.bytes(turns=True), 9, mtime=0))
     return [[0, 0, 0]] + [list(k) for k in field.kinds[1:]]
 
 

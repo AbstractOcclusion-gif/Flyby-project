@@ -56,7 +56,7 @@ export const createRoadSampler = (bytes) => createSampler(bytes, pack.kinds);
 export async function loadNetworks(site) {
   const [field, rivers, beds] = await Promise.all([
     loadField(new URL('./assets/networks.gz', import.meta.url)),
-    place.rivers && loadRivers(place.rivers, pack.water, site),
+    place.rivers && loadRivers(place, pack.water, site),
     place.beds && loadPacked(place.beds),
   ]);
   const sample = createRoadSampler(field.bytes);

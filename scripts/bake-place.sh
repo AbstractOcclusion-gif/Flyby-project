@@ -3,7 +3,7 @@
 #   PLACE=<id> scripts/bake-place.sh <cache folder> [step ...]
 # Before: places/<id>/survey.json. Before the last two steps, which read the
 # page's own code: places/<id>/place.js, with the building count printed by
-# the buildings step. Needs Python with numpy, scipy, pillow, rasterio, shapely
+# the buildings step. Needs Python with numpy, numba, scipy, pillow, rasterio, shapely
 # and pyproj, and TerraSketch on PYTHONPATH. About 1.5 GB of downloads stay in
 # the cache, so a second run is quick.
 set -euo pipefail

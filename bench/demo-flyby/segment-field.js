@@ -16,12 +16,14 @@ const SHORE = 2;
 export const FLOW = 48;
 
 // GLSL function that finds the edge a point is deepest inside. names: the
-// function, its two textures and its table of kinds, and `heading`, a global that
-// receives the way the lines run, eased from texel to texel. period: metres in a phase.
+// function, its two textures and its table of kinds. `heading` is for streams, whose
+// entries also count whole periods. It names a global that receives the way the lines
+// run, eased from texel to texel. With Side added, it receives the metres to the left
+// of the line, and with Station the metres travelled. period: metres in a phase.
 export const nearestGLSL = ({find, segments, entries, table, heading}, count, period) => `
 uniform highp sampler2D ${segments},${entries};
 uniform vec3 ${table}[${count}];
-${heading ? `vec2 ${heading}=vec2(0.);` : ''}
+${heading ? `vec2 ${heading}=vec2(0.);float ${heading}Side=0.,${heading}Station=0.;` : ''}
 bool ${find}(vec2 p,vec2 uv,out vec3 kind,out float edge,out float span,out float along){
  kind=vec3(0.);edge=${float(FAR)};span=0.;along=0.;
  vec2 rim=abs(uv-.5);
@@ -34,7 +36,7 @@ bool ${find}(vec2 p,vec2 uv,out vec3 kind,out float edge,out float span,out floa
  ${heading ? 'vec2 between=fract(grid-.5);' : ''}
  for(int k=0;k<4;k++){
   ivec2 cell=clamp(corner+ivec2(k&1,k>>1),ivec2(0),ivec2(${FIELD.size - 1}));
-  vec2 entry=texelFetch(${entries},cell,0).rg*255.;
+  vec3 entry=texelFetch(${entries},cell,0).rgb*255.;
   int id=int(entry.r+.5);
   if(id==0)continue;
   vec4 ends=(texelFetch(${segments},cell,0)*255.-${FIELD.zero}.)*${float(FIELD.step)};
@@ -53,6 +55,12 @@ bool ${find}(vec2 p,vec2 uv,out vec3 kind,out float edge,out float span,out floa
   if(d-candidate.x<edge){
    edge=d-candidate.x;span=d;kind=candidate;
    along=entry.g/256.*${float(period)}+t*length(ab);
+   ${
+     heading
+       ? `${heading}Side=(ab.x*ap.y-ab.y*ap.x)/max(length(ab),1e-3);
+   ${heading}Station=entry.b*${float(period)}+along;`
+       : ''
+   }
   }
  }
  return true;
@@ -107,13 +115,18 @@ export function engrave(bytes, table, points, kind) {
   }
 }
 
-export async function loadField(url, edit) {
-  const {size} = FIELD;
+// turns: the file ends with a byte per texel that counts whole periods, the third number of an entry.
+export async function loadField(url, edit, turns = false) {
+  const {size} = FIELD,
+    cells = size * size,
+    end = cells * (FIELD.segment + FIELD.kind);
   const bytes = await loadPacked(url);
-  if (bytes.byteLength !== size * size * (FIELD.segment + FIELD.kind)) throw Error('Invalid segment field');
+  if (bytes.byteLength !== end + (turns ? cells : 0)) throw Error('Invalid segment field');
   edit?.(bytes);
   const segments = texture(bytes, 0, T.RGBAFormat, FIELD.segment),
-    entries = texture(bytes, size * size * FIELD.segment, T.RGFormat, FIELD.kind);
+    entries = turns
+      ? texture(withTurns(new Uint8Array(bytes, cells * FIELD.segment), cells), 0, T.RGBAFormat, 4)
+      : texture(bytes, cells * FIELD.segment, T.RGFormat, FIELD.kind);
   return {
     bytes,
     segments,
@@ -123,6 +136,17 @@ export async function loadField(url, edit) {
       entries.dispose();
     },
   };
+}
+
+function withTurns(packed, cells) {
+  const entries = new Uint8Array(cells * 4);
+  for (let k = 0; k < cells; k++) {
+    if (!packed[k * 2]) continue;
+    entries[k * 4] = packed[k * 2];
+    entries[k * 4 + 1] = packed[k * 2 + 1];
+    entries[k * 4 + 2] = packed[cells * 2 + k];
+  }
+  return entries.buffer;
 }
 
 // The same lookup on the CPU, for grading the terrain and placing things

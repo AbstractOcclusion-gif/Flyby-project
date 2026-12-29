@@ -17,7 +17,9 @@ import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
 import {createWalkSolids} from '../../bench/demo-flyby/walk-solids.js';
 import {bakeValleys, localMist, newClimate, updateClimate} from '../../bench/demo-flyby/valley-climate.js';
 import {decodeMaterials, STREAM_LAYER} from '../../bench/demo-flyby/ground-materials.js';
-import {BED} from '../../bench/demo-flyby/stream-bed.js';
+import {BED, CURRENT} from '../../bench/demo-flyby/stream-bed.js';
+import {decodeCurrent} from '../../bench/demo-flyby/rivers.js';
+import {FIELD, FLOW} from '../../bench/demo-flyby/segment-field.js';
 import {carveStreams, createStreamBeds, runDown} from '../../bench/demo-flyby/stream-beds.js';
 import {createSite} from '../../bench/demo-flyby/site.js';
 import {engrave} from '../../bench/demo-flyby/segment-field.js';
@@ -165,6 +167,33 @@ test('streams lie level across and run down, in falls and pools', () => {
   assert.ok(climbing < 0.05 * count && leaning < 0.15 * count, [climbing, leaning, count].join());
   const slope = (x) => 20 - x + (x === 2 ? 4 : 0);
   assert.deepEqual(runDown([[0, 0], [1, 0], [2, 0], [3, 0]], slope), [20, 19, 19, 17]);
+});
+
+test('the current runs downstream along the middle of every wide river', () => {
+  const field = new Uint8Array(read('rivers.gz')),
+    {water: kinds} = JSON.parse(readFileSync(new URL('networks.json', folder))),
+    current = decodeCurrent(read('river-current.gz')),
+    {data, depth: layers} = current.image,
+    cells = FIELD.size ** 2;
+  assert.equal(field.length, cells * (FIELD.segment + FIELD.kind + 1));
+  let count = 0,
+    wet = 0,
+    down = 0;
+  for (let k = 0; k < cells; k++) {
+    const at = cells * FIELD.segment + k * FIELD.kind,
+      [half, level] = kinds[field[at]];
+    if (!field[at] || half < BED.widest || !level) continue;
+    const station = (field[cells * (FIELD.segment + FIELD.kind) + k] + field[at + 1] / 256) * FLOW,
+      layer = Math.floor(station / CURRENT.layer),
+      row = Math.floor(station - layer * CURRENT.layer + CURRENT.overlap);
+    assert.ok(layer < layers);
+    const texel = 4 * ((layer * CURRENT.rows + row) * CURRENT.side + CURRENT.side / 2);
+    count++;
+    wet += data[texel + 3] / 255 > 0.3; // the byte of 0.1 m of water
+    down += data[texel] > 128;
+  }
+  current.dispose();
+  assert.ok(count > 3000 && wet > 0.85 * count && down > 0.85 * count, [count, wet, down].join());
 });
 
 test('high-voltage cables hang clear of the ground between their pylons', () => {
