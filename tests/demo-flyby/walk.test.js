@@ -1,6 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import initJolt from 'jolt-physics';
+import {Vector3} from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {matchArmRest} from '../../bench/demo-flyby/walk-avatar.js';
 import {coastRoad, starts} from '../../bench/demo-flyby/drive-road.js';
 import {createWalkGround, GROUND} from '../../bench/demo-flyby/walk-ground.js';
 import {createWalkPhysics, SEA} from '../../bench/demo-flyby/walk-physics.js';
@@ -145,4 +149,49 @@ test('the sea slows the walker, then puts them back on the shore when it gets de
   assert.ok(y >= SEA.level - 0.05 && Math.abs(y - height(x, z)) < 0.05, 'feet dry on the ground');
   assert.ok(Math.hypot(x - starts.bay.x, z - starts.bay.z) > 20, 'on the shore, not back at the start');
   walk.dispose();
+});
+
+test('the ground under a foot is the terrain, and there is none far above it', () => {
+  const walk = createWalkPhysics(J, height, starts.bay),
+    {x, z} = starts.bay,
+    normal = new Vector3();
+  assert.ok(Math.abs(walk.groundAt(new Vector3(x, height(x, z) + 0.1, z), normal) - height(x, z)) < 1e-3);
+  assert.ok(normal.y > 0.9);
+  assert.ok(Number.isNaN(walk.groundAt(new Vector3(x, height(x, z) + 5, z), normal)));
+  walk.dispose();
+});
+
+// No pixel decode is needed to read a rig.
+async function loadRig(name) {
+  const oldSelf = globalThis.self,
+    bitmap = globalThis.createImageBitmap;
+  try {
+    globalThis.self = globalThis;
+    globalThis.createImageBitmap = async () => ({close() {}});
+    const bytes = readFileSync(new URL('../../assets/character/' + name, import.meta.url));
+    return await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  } finally {
+    if (oldSelf === undefined) delete globalThis.self;
+    else globalThis.self = oldSelf;
+    if (bitmap === undefined) delete globalThis.createImageBitmap;
+    else globalThis.createImageBitmap = bitmap;
+  }
+}
+
+test('a model that rests with its arms down is raised to the rest pose of the clips', async () => {
+  const clips = await loadRig('locomotion.glb'),
+    bot = await loadRig('mixamo-bot-lowpoly.glb'),
+    joints = {};
+  bot.scene.traverse((node) => {
+    if (node.isBone) joints[node.name.replace(/_\d+$/, '')] = node;
+  });
+  const reach = (side) => {
+    bot.scene.updateMatrixWorld(true);
+    const [shoulder, hand] = ['Arm', 'Hand'].map((j) => joints['mixamorig' + side + j].getWorldPosition(new Vector3()));
+    return hand.sub(shoulder).normalize();
+  };
+  for (const side of ['Left', 'Right']) joints['mixamorig' + side + 'Arm'].rotateZ(1).rotateX(1);
+  assert.ok(Math.abs(reach('Left').x) < 0.9, 'the arms are out of place to begin with');
+  matchArmRest(clips, bot);
+  assert.ok(reach('Left').x > 0.99 && reach('Right').x < -0.99, 'held straight out to each side');
 });

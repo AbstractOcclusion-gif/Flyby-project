@@ -4,12 +4,15 @@ import {starts} from './drive-road.js';
 import {createWalkPhysics} from './walk-physics.js';
 import {createWalkSolids} from './walk-solids.js';
 import {GROUND} from './walk-ground.js';
+import {loadWalker} from './walk-avatar.js';
+import {createGroundLight} from './ground-light.js';
+import {makeContactShadow} from './landing.js';
 import {createFollowCamera} from '../demo-traversal/camera.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {TRAVERSAL_PLAYER as PLAYER} from '../kit/traversal-movement.js';
 import {shortestTurn} from '../../src/character/angles.js';
 
-// Collioure on foot (F01, F02). The kit's character controller on ground tiles
+// Collioure on foot (F01 to F03). The kit's character controller on ground tiles
 // loaded around the walker, the traversal demo's follow camera, the kit's
 // stick and a Jump button. main.js runs it through the same hooks as a drive.
 
@@ -40,27 +43,30 @@ const RUN_KEYS = ['ShiftLeft', 'ShiftRight'],
 const BACK = {edge: 'Edge of the ground · back at the start', deep: 'Too deep · back on the shore'};
 // The drawn meshes a walker collides with, triangle for triangle.
 const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
-const PROXY_COLOR = 0xf2a755; // the capsule drawn until a lot gives the walker a body
+const SHADOW = [0, 0, 0]; // black: seen from so close, a tinted one glows on shaded asphalt
 const UP = new T.Vector3(0, 1, 0);
 const $ = (id) => document.getElementById(id);
 
 export async function prepareWalk() {
-  return {J: await loadJolt()};
+  const [J, character] = await Promise.all([loadJolt(), loadWalker()]);
+  return {J, character};
 }
-export function startWalk({J, scene, scenery, camera, leave, close, say, reset}) {
+export function startWalk({J, character, scene, scenery, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   const soups = SOLID_MESHES.map((name) => scene.getObjectByName(name)?.geometry.attributes.position).filter(Boolean);
   const solids = createWalkSolids(scenery.buildings, soups, GROUND.cell * GROUND.cells);
   const body = createWalkPhysics(J, scenery.ground, WALK_STARTS.harbour, solids),
     {controller, previous} = body;
-  const walker = new T.Mesh(
-    new T.CapsuleGeometry(PLAYER.radius, PLAYER.height - PLAYER.radius * 2).translate(0, PLAYER.height / 2, 0),
-    new T.MeshBasicMaterial({color: PROXY_COLOR}),
-  );
+  const walker = new T.Group();
+  walker.add(character.model);
   scene.add(walker);
+  const light = createGroundLight(scene, walker),
+    shadow = makeContactShadow(scene, scenery, SHADOW);
   const follow = createFollowCamera(camera, body.host, VIEW);
+  let jumped = false; // since the last frame drawn
   const stopListening = controller.subscribe((event) => {
+    if (event.type === 'character:jump') jumped = true;
     if (event.type === 'character:land') follow.land(event.speed);
   });
   const saved = {fov: camera.fov, near: camera.near, up: camera.up.clone()};
@@ -101,6 +107,8 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
   listen(document, 'visibilitychange', () => keys.clear());
 
   followed.position = walker.position;
+  // What the body's animation reads each frame.
+  const motion = {moving: false, speed: 0, grounded: false, jumped: false, preview: false, groundAt: body.groundAt};
   const avatar = {pos: walker.position, q: walker.quaternion, vel: new T.Vector3(), speed: 0, rpm: 0, buffet: 0};
   function draw() {
     const {position} = controller,
@@ -122,6 +130,7 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
   function recover(start) {
     keys.clear();
     body.place(start);
+    character.reset();
     behind();
     draw();
     close();
@@ -148,7 +157,7 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
     orbit(dx, dy) {
       follow.look(dx, dy);
     },
-    update(dt) {
+    update(dt, hud, day) {
       move.set(touch.move.x, touch.move.y);
       for (const key of keys) {
         const axis = MOVE[key];
@@ -171,6 +180,15 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
         say(BACK[back]);
       }
       draw();
+      motion.moving = move.lengthSq() > 0;
+      motion.speed = controller.speed;
+      motion.grounded = controller.grounded;
+      motion.jumped = jumped;
+      jumped = false;
+      character.update(dt, motion);
+      light.update(walker.position, day);
+      const {x, y, z} = walker.position;
+      shadow.update(avatar, 'walker', y - scenery.clearance(x, z), false);
       avatar.speed = controller.speed;
       avatar.vel.copy(controller.velocity);
       followed.heading = controller.heading;
@@ -184,8 +202,9 @@ export function startWalk({J, scene, scenery, camera, leave, close, say, reset})
       touch.dispose();
       document.body.classList.remove('walking');
       scene.remove(walker);
-      walker.geometry.dispose();
-      walker.material.dispose();
+      light.dispose();
+      shadow.dispose();
+      character.dispose();
       body.dispose();
       camera.fov = saved.fov;
       camera.near = saved.near;

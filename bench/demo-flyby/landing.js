@@ -254,17 +254,18 @@ export function makeLanding(sim, scenery) {
 }
 const setupsClimb = {helicopter: 14, drone: 11, ufo: 68};
 
-export function makeContactShadow(scene, scenery) {
+// tint: the shadow's display colour. The default is the bluish one under aircraft.
+export function makeContactShadow(scene, scenery, tint = [0.025, 0.037, 0.06]) {
   const mesh = new T.Mesh(
     new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: {opacity: {value: 0}},
+      uniforms: {opacity: {value: 0}, tint: {value: tint}},
       vertexShader:
         'varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:
-        'varying vec2 p;uniform float opacity;void main(){gl_FragColor=vec4(.025,.037,.06,opacity*pow(max(0.,1.-dot(p,p)),1.6));}',
+        'varying vec2 p;uniform float opacity;uniform vec3 tint;void main(){gl_FragColor=vec4(tint,opacity*pow(max(0.,1.-dot(p,p)),1.6));}',
     }),
   );
   scene.add(mesh);
@@ -279,7 +280,7 @@ export function makeContactShadow(scene, scenery) {
         mesh.visible = false;
         return;
       }
-      const width = {drone: 0.36, ufo: 6, jet: 6, helicopter: 3, cessna: 4}[id] ?? 3;
+      const width = {walker: 0.42, drone: 0.36, ufo: 6, jet: 6, helicopter: 3, cessna: 4}[id] ?? 3;
       const r = width + 0.17 * Math.max(0, agl);
       mesh.position.set(x, y + 0.075, z);
       mesh.scale.set(r, 1, r * (id === 'jet' ? 1.5 : 1));

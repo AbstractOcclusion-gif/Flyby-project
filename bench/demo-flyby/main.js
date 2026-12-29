@@ -489,7 +489,10 @@ async function start() {
     enterGround($('walkStart'), 'Preparing the ground…', 'Walk unavailable', async () => {
       const {prepareWalk, startWalk} = await import('./walk.js');
       const walk = await prepareWalk();
-      if (signal.aborted) return null;
+      if (signal.aborted) {
+        walk.character.dispose();
+        return null;
+      }
       return {
         start: (shared) => startWalk({...walk, ...shared}),
         hello: () => 'On foot · Stick to walk, push it far to run',

@@ -12,6 +12,7 @@ import {showStreets, streetPlan} from './living-streets.js';
 import {openPassage} from './street-clearance.js';
 import {showRoad} from './road-finish.js';
 import {starts, approachHeight, junctionBounds} from './drive-road.js';
+import {createGroundLight} from './ground-light.js';
 let runtime;
 const $ = (id) => document.getElementById(id);
 // One Jolt module for every mode that stands on the ground.
@@ -86,10 +87,8 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
     shell.geometry.setAttribute('color', colors);
     shell.material.vertexColors = true;
   }
-  const ambient = new T.HemisphereLight(0xfff8e5, 0x8999bd),
-    sun = new T.DirectionalLight();
-  sun.target = model;
-  scene.add(model, ...wheels, ambient, sun);
+  scene.add(model, ...wheels);
+  const light = createGroundLight(scene, model);
   const contact = new T.MeshBasicMaterial({
     color: 0x100d0b,
     transparent: true,
@@ -304,9 +303,7 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       shadow.position.y = height(position.x, position.z) + (layer ? 0.021 : 0.045);
       shadow.quaternion.copy(rotation);
       shadow.rotateX(-Math.PI / 2);
-      sun.position.copy(position).addScaledVector(day.lightDir, 50);
-      sun.intensity = 2.2 * day.daylight;
-      ambient.intensity = 0.6 + 1.55 * day.daylight;
+      light.update(position, day);
       if (bonnet || cabin) {
         if (!drag) {
           pan *= Math.exp(-5 * dt);
@@ -363,7 +360,8 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       pavement?.dispose();
       scenery.streets.setRoadLayer(null);
       surface.restore();
-      scene.remove(model, ...wheels, ambient, sun, shadow);
+      light.dispose();
+      scene.remove(model, ...wheels, shadow);
       shadow.geometry.dispose();
       shadow.material.dispose();
       suv.dispose();
