@@ -11,6 +11,8 @@ import {decodeTrees} from '../../bench/demo-flyby/canopy.js';
 import {createRoadSampler} from '../../bench/demo-flyby/networks.js';
 import {createSampler} from '../../bench/demo-flyby/segment-field.js';
 import {tautProfile} from '../../bench/demo-flyby/bridges.js';
+import {archesOf, buildForm, formOf} from '../../bench/demo-flyby/bridge-forms.js';
+import {fenceSink} from '../../bench/demo-flyby/garden-fences.js';
 import {createBuildings} from '../../bench/demo-flyby/buildings.js';
 import {rootHeight} from '../../bench/demo-flyby/cover.js';
 import {createDrivePhysics} from '../../bench/demo-flyby/drive-physics.js';
@@ -380,4 +382,31 @@ test('fronts read on photos find their walls, and their openings fit under the e
   drawn.update(new PerspectiveCamera(), {quayCounts: true, footprints: true});
   assert.ok(drawn.drawn > 95, String(drawn.drawn));
   drawn.dispose();
+});
+
+test('road bridges let their stream through, and no pier or arch blocks more than it should', () => {
+  const {bridges} = JSON.parse(readFileSync(new URL('networks.json', folder)));
+  const near = {heightAt: (x, z) => rootHeight(world, x, z, 1.5)};
+  let open = 0;
+  for (const span of bridges.filter((b) => b.kind === 'road')) {
+    const stations = tautProfile(span.points, near, span.width);
+    if (stations.length < 2) continue;
+    const form = formOf(span, Math.max(...stations.map((p) => p.y - p.ground))),
+      faces = [];
+    if (form.under === 'piers') continue;
+    const slab = (p, q, side, half, bottoms, tops, colour, {lane} = {}) => {
+      for (const v of [p.x, p.z, q.x, q.z, ...bottoms, ...tops]) assert.ok(Number.isFinite(v), form.under);
+      assert.ok(tops[0] >= bottoms[0] && tops[1] >= bottoms[1]);
+      if (lane) faces.push(...bottoms);
+    };
+    buildForm({span, stations, form, slab, rails: fenceSink()});
+    if (form.under === 'solid') continue;
+    const arches = archesOf(stations);
+    if (!arches.length) continue;
+    open++;
+    for (const {start, end, rise} of arches) assert.ok(end > start && rise > 0 && start >= 0 && end <= stations.at(-1).s);
+    const lowest = Math.min(...stations.map((p) => p.ground));
+    assert.ok(Math.max(...faces) > lowest + 0.3, 'closed');
+  }
+  if (place.id === 'babeau') assert.ok(open > 20, String(open));
 });

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {createStripMesh} from './strip-mesh.js';
+import {buildForm, formOf} from './bridge-forms.js';
+import {FENCE_WIDTHS, fenceMaterial, fenceSink} from './garden-fences.js';
 
 // One static batch for every BD TOPO span that leaves the ground. The deck
 // runs on a straight grade between its two landings, so it always meets the
@@ -77,10 +79,31 @@ export function tautProfile(points, {heightAt}, width) {
   return stations;
 }
 
-export function createBridges(spans, world, uniforms, lighting, buildings, profile = bridgeProfile) {
-  const {slab, finish} = createStripMesh('Bridges', uniforms, lighting);
+// The railings of the built forms. Unindexed: a walker and a car meet these very triangles.
+function railings(sink, uniforms, lighting) {
+  const indexed = new T.BufferGeometry();
+  for (const [name, width] of Object.entries(FENCE_WIDTHS)) indexed.setAttribute(name, new T.Float32BufferAttribute(sink[name], width));
+  indexed.setIndex(sink.index);
+  const mesh = new T.Mesh(indexed.toNonIndexed(), fenceMaterial(uniforms, lighting));
+  indexed.dispose();
+  mesh.name = 'Bridge railings';
+  return mesh;
+}
+
+// built: {bank}, road bridges take the forms of bridge-forms.js, for places driven end to end.
+export function createBridges(spans, world, uniforms, lighting, buildings, profile = bridgeProfile, built = null) {
+  const {slab, finish} = createStripMesh('Bridges', uniforms, lighting),
+    rails = fenceSink();
   for (const {kind, width, level, points} of spans) {
     const stations = profile(points, world, width);
+    if (built && kind === 'road' && stations.length > 1) {
+      const span = {width, level, points},
+        form = formOf(span, Math.max(...stations.map((p) => p.y - p.ground)));
+      if (form.under !== 'piers') {
+        buildForm({span, stations, form, slab, rails, buildings, bank: built.bank});
+        continue;
+      }
+    }
     const body = BODY[kind],
       half = width / 2 + SPAN.kerb,
       wall = SPAN.parapet[kind],
@@ -113,5 +136,15 @@ export function createBridges(spans, world, uniforms, lighting, buildings, profi
       buildings?.box(q.x, q.z, ground, SPAN.pier.length, soffit[1] - ground, 2 * half * SPAN.pier.share, angle);
     }
   }
-  return finish();
+  const batch = finish();
+  if (rails.index.length) batch.mesh.add(railings(rails, uniforms, lighting));
+  const {dispose} = batch;
+  batch.dispose = () => {
+    for (const mesh of batch.mesh.children) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    dispose();
+  };
+  return batch;
 }

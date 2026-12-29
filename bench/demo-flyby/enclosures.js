@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {loadPacked} from './coast.js';
-import {buildFence, buildGate, fenceMaterial, gateLeaves} from './garden-fences.js';
+import {buildFence, buildGate, fenceMaterial, fenceSink, gateLeaves} from './garden-fences.js';
 import {buildPillars, buildWall, pillarWidth, wallHalf, wallMaterial} from './garden-walls.js';
 import {createTufts, growHedge, hedgeMaterial, loadHedgeSkins} from './garden-hedges.js';
 
@@ -81,7 +81,7 @@ function createLine(fine, seed) {
 const sinks = () => ({
   hedges: {position: [], normal: [], uv: [], tint: [], depth: [], index: [], sections: []},
   walls: {position: [], normal: [], uv: [], paint: [], skin: [], index: []},
-  fences: {position: [], normal: [], uv: [], paint: [], panel: [], index: []},
+  fences: fenceSink(),
 });
 const WIDTH = {position: 3, normal: 3, uv: 2, tint: 3, depth: 1, paint: 3};
 const widthOf = (part, name) => WIDTH[name] ?? (part === 'walls' ? 3 : 4);

@@ -7,7 +7,7 @@ import {GROUND, tileKey} from './walk-ground.js';
 // there whichever tile the walker meets it from.
 
 // The drawn meshes that are met triangle for triangle.
-const SOLID_MESHES = ['Walls', 'Bridges', 'Landmarks'];
+const SOLID_MESHES = ['Walls', 'Bridges', 'Bridge railings', 'Landmarks'];
 export function sceneSolids(scene, buildings) {
   const meshes = [...SOLID_MESHES.map((name) => scene.getObjectByName(name)), ...(scene.getObjectByName('Site')?.children ?? [])];
   const soups = meshes.filter(Boolean).map((mesh) => mesh.geometry.attributes.position);

@@ -22,7 +22,7 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
     }
     g.dispose();
   }
-  for (const {kind, wall, outline} of outlines) {
+  for (const {kind, wall, outline} of outlines.filter((o) => o.outline)) {
     const shape = new T.Shape(outline.map(([x, z]) => new T.Vector2(x, -z)));
     const heights = outline.map(([x, z]) => world.heightAt(x, z)).sort((a, b) => a - b);
     const top = (kind === 'fort' ? Math.min(11, heights[heights.length >> 1]) : heights[heights.length >> 1]) + wall;
@@ -34,6 +34,38 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
   function box(x, z, base, w, h, d, yaw, color) {
     buildings?.box(x, z, base, w, h, d, yaw);
     add(new T.BoxGeometry(w, h, d), x, base + h / 2, z, color, yaw);
+  }
+  const slate = [0.055, 0.065, 0.08],
+    dark = [0.027, 0.017, 0.013, 0];
+  // Bell towers of the inland villages: heights in metres above the ground, from the LiDAR.
+  for (const o of outlines.filter((o) => !o.outline)) {
+    const {kind, x, z, yaw} = o,
+      ground = world.heightAt(x, z);
+    // Local metres: along the front, up, across.
+    const part = (u, from, v, w, to, deep, color) =>
+      box(x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw), ground + from, w, to - from, deep, yaw, color);
+    if (kind === 'belfry') {
+      const {side, eaves, apex} = o;
+      part(0, -2, 0, side, eaves, side, [...trim, 0]);
+      part(0, eaves - 4, 0, side + 0.24, eaves - 3.8, side + 0.24, [...stone, 0]);
+      part(0, eaves, 0, side + 0.5, eaves + 0.18, side + 0.5, [...stone, 0]);
+      // An opening of the bell chamber on each face.
+      part(0, eaves - 3, 0, 1.1, eaves - 0.9, side + 0.06, dark);
+      part(0, eaves - 3, 0, side + 0.06, eaves - 0.9, 1.1, dark);
+      add(new T.ConeGeometry((side + 0.5) / Math.SQRT2, apex - eaves, 4, 1).rotateY(Math.PI / 4), x, ground + (eaves + apex) / 2 + 0.18, z, [...slate, 0], yaw);
+    } else if (kind === 'turret') {
+      const [w, high, deep] = o.top,
+        foot = o.base ? o.base[1] : high - 3.4,
+        sill = high - 1.9;
+      if (o.base) part(0, -2, 0, o.base[0], foot, o.base[2], [...trim, 0]);
+      part(0, foot - 1, 0, w, sill, deep, [...trim, 0]);
+      for (const s of [-1, 1]) part(s * w * 0.37, sill, 0, w * 0.26, high - 0.55, deep, [...trim, 0]);
+      part(0, high - 0.55, 0, w + 0.2, high - 0.3, deep + 0.16, [...stone, 0]);
+      part(0, high - 0.3, 0, w * 0.55, high, deep, [...trim, 0]);
+      part(0, sill + 0.35, 0, w * 0.26, sill + 0.95, w * 0.26, [0.16, 0.11, 0.045, 0]);
+      part(0, high, 0, 0.07, high + 0.85, 0.07, dark);
+      part(0, high + 0.5, 0, 0.45, high + 0.57, 0.07, dark);
+    } else throw Error('Unknown landmark: ' + kind);
   }
   if (place.coast) {
     // Fortified seaward bastions and a tiled hall behind the curtain wall.
@@ -145,7 +177,7 @@ export function createLandmarks(world, uniforms, lighting, buildings) {
     mesh,
     update(camera) {
       const p = camera.position;
-      mesh.visible = p.x * p.x + p.y * p.y + (p.z - 450) ** 2 < 3700 ** 2;
+      mesh.visible = !place.coast || p.x * p.x + p.y * p.y + (p.z - 450) ** 2 < 3700 ** 2;
     },
     dispose() {
       geo.dispose();

@@ -122,9 +122,12 @@ export async function loadNetworks(site) {
           }),
         ];
       }
+      const shore = {};
       const bridges = place.coast
           ? createBridges(pack.bridges, world, shared, lighting, buildings)
-          : createBridges(pack.bridges, {heightAt: near}, shared, lighting, buildings, tautProfile),
+          : createBridges(pack.bridges, {heightAt: near}, shared, lighting, buildings, tautProfile, {
+              bank: (x, z) => (rivers?.sample(x, z, shore) ? shore.distance - shore.half : Infinity),
+            }),
         walls = createWalls(pack.walls, world, shared, lighting),
         power = pack.lines && createPowerLines(scene, pack.lines, world.heightAt, shared, lighting);
       scene.add(bridges.mesh, walls.mesh);

@@ -87,15 +87,18 @@ function sheet(sink, p, q, us, lows, high, paint, {code, every, post}) {
   sink.index.push(start, start + 1, start + 2, start, start + 2, start + 3);
 }
 
+// One length of fence between p and q {x, z}: us along it, lows the height of its foot at each end.
+export const fencePanel = (sink, p, q, us, lows, {panel, colour, high}) => sheet(sink, p, q, us, lows, high, PAINTS[colour], PANELS[panel]);
+export const fenceSink = () => ({position: [], normal: [], uv: [], paint: [], panel: [], index: []});
+export const FENCE_WIDTHS = {position: 3, normal: 3, uv: 2, paint: 3, panel: 4};
+
 export function buildFence(line, style, height, sink) {
-  const kind = PANELS[style.panel],
-    paint = PAINTS[style.colour];
   let previous,
     along = 0;
   for (const s of line.stations(FENCE.step)) {
     along = s.first ? 0 : along + s.step;
     const here = {...s, along, y: height(s.x, s.z) + (style.low ?? 0)};
-    if (!s.first) sheet(sink, previous, here, [previous.along, along], [previous.y, here.y], style.high, paint, kind);
+    if (!s.first) fencePanel(sink, previous, here, [previous.along, along], [previous.y, here.y], style);
     previous = here;
   }
 }
