@@ -20,9 +20,10 @@ export const place = {
   facades: {vivid: true, bareStone: 0.24, balconies: 1},
   lots: 6548, // buildings in the survey
   closeUp: {x: 0, z: 800}, // m, centre of the 1.6 km square with the sharper photo
+  boundaries: new URL('./assets/boundaries.gz', import.meta.url), // of its gardens (enclosures.js)
   // An inland place adds the URLs of its `trees` and of their `treeViews` (canopy.js), and of its
   // `rivers`, `beds` with the level of their water, and `current` with
-  // the flow of the wide ones, and `boundaries` of its gardens (enclosures.js). It can name a private `site` (site.js).
+  // the flow of the wide ones. It can name a private `site` (site.js).
   reliefRows: 667, // cells of 1.5 m from the origin to the north edge of the fine relief
   // Flight starts: x, altitude, z in m, heading in rad, then the camera's lift.
   // The keys are the ids of the buttons in index.html. Another place gives
@@ -42,11 +43,12 @@ export const place = {
   intro: 'basin', // the start shown behind the menu
   restart: 'bay', // where a flight resumes after a contact
   // Where a walk can start, each on a mapped road and clear of buildings: the
-  // drive's own starts, and a hill road above the town (x, z in m, heading in rad).
+  // drive's own starts, a hill road above the town, and a street of gardens (x, z in m, heading in rad).
   walks: {
     harbour: starts.bay,
     houses: starts.lane,
     coast: starts.coast,
     hill: {x: -1362, z: 382, heading: Math.PI / 2},
+    gardens: {x: 1275, z: 1289, heading: 2.29}, // rue du Gouverneur Général Lépine
   },
 };

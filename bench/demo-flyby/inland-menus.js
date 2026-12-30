@@ -13,7 +13,6 @@ export function inlandMenus($, place) {
   $('driveLimit').add(new Option('Main road · 80 km/h', '80'));
   $('skyDate').previousSibling.textContent = place.name;
   $('regionTitle').textContent = place.region;
-  $('gardenCheck').parentElement.hidden = $('gardenCredit').hidden = !place.boundaries;
   const buttons = (parent, prefix, names) =>
     $(parent).replaceChildren(
       ...Object.entries(names).map(([id, label]) =>

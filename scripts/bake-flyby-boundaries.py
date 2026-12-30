@@ -37,6 +37,7 @@ STEP = .8  # m between two samples along a limit
 SIDE = 1.2  # m looked at on either side: a limit is drawn within this of the real thing
 CLEAR = .7  # m kept from a house, whose own wall then is the limit
 VERGE = .5  # m kept from a carriageway
+WALLED = 2  # m from a wall of the national map, which walls.js draws: where a limit runs along it, it is that wall
 FRONT = 7  # m from the edge of a road within which a limit faces it
 SHORTEST = 2.5  # m of a run that is worth drawing
 SMOOTH = 5  # samples that agree on a kind
@@ -204,6 +205,11 @@ class Survey:
         self.houses = list(polygons(networks.layer('batiment')))
         self.roads = [(shape(f['geometry']), r[0]) for f in networks.layer('troncon_de_route')
                       if (r := networks.road(f['properties'])) and networks.level_of(f['properties']) >= 0]
+        if place.COAST:  # the drive has a carriageway of its own
+            route = json.loads((place.ASSETS / 'vermeille.json').read_text())
+            self.roads += [(LineString([lambert(p), lambert(q)]), max(p[3], q[3])) for p, q in zip(route, route[1:])]
+        self.walls = unary_union([LineString(map(lambert, w['points'])) for w in
+                                  json.loads((place.ASSETS / 'networks.json').read_text())['walls'] if len(w['points']) > 1]).buffer(WALLED)
         found = parcels()
         self.names, shapes = list(found), list(found.values())
         tree, houses = STRtree(shapes), STRtree(self.houses)
@@ -232,7 +238,10 @@ class Survey:
         solid = unary_union(self.houses).buffer(CLEAR)
         lanes = unary_union([g.buffer(half + VERGE) for g, half in self.roads if half >= networks.DRIVEN])
         rings = unary_union([g.simplify(.15).boundary for g, _ in self.lots.values()])
-        return parts(line_merge(rings.difference(solid).difference(lanes)))
+        rings = rings.difference(solid).difference(lanes)
+        # What only crosses a wall stays.
+        along = [g for g in parts(line_merge(rings.intersection(self.walls))) if g.length > 3 * WALLED]
+        return parts(line_merge(rings.difference(unary_union(along).buffer(.01))))
 
     def beside(self, points, normals):
         """Height and greenness of what stands along a line, a value per sample."""
@@ -262,6 +271,10 @@ class Survey:
             base = own.get('base') or ('stone' if ground > LARGE else 'block')
             return dict(base=base, low=round(height / .3) * .3), False
         return (own if ground < LARGE or street else {}), False
+
+
+def lambert(point):
+    return place.EAST + point[0], place.NORTH - point[1]
 
 
 def flight(points):

@@ -10,6 +10,7 @@ import {createTufts, growHedge, hedgeMaterial, loadHedgeSkins} from './garden-he
 const CHUNK = 400, // m
   RANGE = {hedges: 1100, walls: 800, fences: 240}, // m from a chunk's bounds
   CLEAR = 0.25, // m kept from a carriageway or a house
+  SHORE = 1.5, // m of altitude: under it are beaches and quays
   OWN = 6, // m around a hand-made site, which has its own hedges and fences
   SHORTEST = 0.8, // m
   SOLID = 6; // m between two sections of what stops a walker
@@ -99,7 +100,7 @@ export function createEnclosures({scene, data, world, height, site, shared, ligh
   const own = site && new T.Box2().setFromPoints([...site.fences, ...site.hedges].flat().map(([x, z]) => new T.Vector2(x, z))).expandByScalar(OWN),
     spot = new T.Vector2();
   const free = (x, z) =>
-    world.roadGap(x, z) > CLEAR && !world.cleared?.(x, z) && !own?.containsPoint(spot.set(x, z));
+    world.roadGap(x, z) > CLEAR && height(x, z) > SHORE && !world.cleared?.(x, z) && !own?.containsPoint(spot.set(x, z));
   // The chunk of a run is that of its middle.
   const chunks = new Map();
   const chunkAt = ({x, z}) => {
