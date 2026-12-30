@@ -1646,6 +1646,10 @@ body.walking #brand:before {content:'F03'!important}
 #start header :first-child {justify-content:flex-start}
 #start header :last-child {justify-content:flex-end;font-size:24px}
 #changePlace[hidden] {display:flex!important;visibility:hidden}
+#startCraft {display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:6px;margin-bottom:14px}
+#startCraft:empty {display:none}
+#startCraft button {min-height:46px;padding:4px 6px;font-size:14px}
+#startCraft button:not(.selected) {background:#ffffff17}
 #startWays {display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 #start [data-way] {padding:12px;background:#ffffff0d;border-radius:14px}
 #start h3 {margin:2px 4px 10px;font-size:17px;color:var(--gold)}

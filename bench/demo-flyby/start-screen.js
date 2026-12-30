@@ -1,4 +1,5 @@
-// Where to start in this place, and how: in the air, on a road or on foot.
+// Where to start in this place, and how: in the air with a chosen aircraft, on a
+// road or on foot.
 // It is made of the buttons the menus already have, so their starts are its starts.
 // The way back to the other places: in the offline file its shell shows them
 // (scripts/offline-shell.html), on the site they are the page above this one.
@@ -13,7 +14,10 @@ export function createStartScreen($, {place, ground, fly, pause, close}) {
     drive: () => [...$('tourStops').children],
     walk: () => [...$('walkStops').children],
   };
-  let resume;
+  // The aircraft this build has. None when only one could be loaded.
+  const crafts = () => ($('aircraftControls').hidden ? [] : [...$('hangar').children].filter((button) => !button.hidden));
+  const flown = () => crafts().find((button) => button.classList.contains('selected'));
+  let resume, craft;
   const starters = {drive: $('driveStart'), walk: $('walkStart')};
 
   async function go(way, stop) {
@@ -21,6 +25,7 @@ export function createStartScreen($, {place, ground, fly, pause, close}) {
     const {id} = stop;
     if (way === 'fly') {
       if (ground.on()) ground.leave();
+      if (craft !== flown()) craft.click();
       stop.click();
       return fly();
     }
@@ -36,9 +41,24 @@ export function createStartScreen($, {place, ground, fly, pause, close}) {
     close();
     resume?.();
   }
+  function pick(button) {
+    craft = button;
+    $('startCraft').replaceChildren(
+      ...crafts().map((other) => {
+        const choice = Object.assign(document.createElement('button'), {
+          textContent: other.textContent,
+          className: other === craft ? 'selected' : '',
+          onclick: () => pick(other),
+        });
+        choice.ariaPressed = other === craft;
+        return choice;
+      }),
+    );
+  }
   function show() {
     close();
     resume = pause();
+    pick(flown());
     for (const list of screen.querySelectorAll('[data-way]')) {
       const {way} = list.dataset;
       list.querySelector('div').replaceChildren(

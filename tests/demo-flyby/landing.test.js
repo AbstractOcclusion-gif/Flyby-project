@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -153,12 +153,12 @@ for (const id of ['cessna', 'jet']) {
     assert.ok(!landing.grounded && landing.gap() > 30);
   });
 }
-for (const [id, path] of [
+for (const [id, source] of [
   ['jet', jetSource],
   ['drone', sources.drone],
 ]) {
-  const url = new URL('../../private-assets' + path, import.meta.url);
-  test(id + ' installed airframe scale and wreck skin', {skip: !existsSync(url)}, async () => {
+  const url = new URL(source);
+  test(id + ' installed airframe scale and wreck skin', async () => {
     const loader = new GLTFLoader();
     loader.register(() => ({name: 'untextured', loadMaterial: async () => new T.MeshStandardMaterial()}));
     const craft = prepareVehicle(id, await loader.parseAsync(Uint8Array.from(readFileSync(url)).buffer, ''));

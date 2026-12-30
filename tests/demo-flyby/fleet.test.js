@@ -17,7 +17,7 @@ const centre = {roll: 0, pitch: 0, yaw: 0, power: 0.5};
 const land = {height: () => 8, ground: () => 8, clearance: () => 8};
 
 for (const [id, url] of Object.entries(sources)) {
-  const file = new URL('../../private-assets' + url, import.meta.url);
+  const file = new URL(url.startsWith('/flyby/') ? '../../private-assets' + url : url, import.meta.url);
   test(
     id + ' partitions every triangle into six populated regions and animates',
     {skip: !existsSync(file)},

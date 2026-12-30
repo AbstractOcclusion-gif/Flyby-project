@@ -59,7 +59,7 @@ export async function loadAircraft(signal, renderer, host = null) {
   await Promise.all(
     Object.entries({...sources, jet}).map(async ([id, url]) => {
       try {
-        if (!url.startsWith('data:') && !import.meta.env?.DEV && url !== host?.jet) return;
+        if (url.startsWith('/flyby/') && !import.meta.env?.DEV && url !== host?.jet) return;
         const craft = prepareVehicle(id, await glb(url, signal));
         hangar[id] = craft;
         rig.add(craft.model);

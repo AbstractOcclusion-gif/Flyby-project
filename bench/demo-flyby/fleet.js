@@ -1,13 +1,14 @@
 import {addGear} from './alloy.js';
 import * as T from 'three';
 
-// Only the development server and the private offline build resolve these.
+// Only the development server and the private offline build resolve the
+// helicopter: its licence does not let the public repository carry the file.
 export const sources = {
   helicopter: '/flyby/animated_civilian_helicopter.glb',
-  drone: '/flyby/s9_drone.glb',
-  ufo: '/flyby/bob_lazar_ufo.glb',
+  drone: new URL('./assets/drone.glb', import.meta.url).href,
+  ufo: new URL('./assets/ufo.glb', import.meta.url).href,
 };
-export const jetSource = '/flyby/f-14_tomcat_top_gun_gear_up_downloadable.glb';
+export const jetSource = new URL('./assets/tomcat.glb', import.meta.url).href;
 const specs = {
   jet: {
     name: 'F-14',
