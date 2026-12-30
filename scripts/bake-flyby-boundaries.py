@@ -103,7 +103,7 @@ class Rasters:
 
     def image(self, name):
         if name not in self.open:
-            self.open[name] = np.asarray(Image.open(name), np.float32) if Path(name).exists() else None
+            self.open[name] = np.asarray(Image.open(name)) if Path(name).exists() else None
         return self.open[name]
 
     def read(self, points, size, cell, name, bands=()):

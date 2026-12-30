@@ -18,6 +18,7 @@ export const place = {
   rivers: new URL('./rivers.gz', import.meta.url),
   beds: new URL('./stream-beds.gz', import.meta.url),
   current: new URL('./river-current.gz', import.meta.url),
+  boundaries: new URL('./boundaries.gz', import.meta.url),
   trees: new URL('./trees.gz', import.meta.url),
   treeViews: new URL('../../canopy/canopy.png', import.meta.url),
   routes: {
