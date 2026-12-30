@@ -25,10 +25,13 @@ FURRED = {
     'draft-horse': (2600, ['bay']),
     'goose': (1100, ['white']),
     'chicken': (1000, ['red-brown', 'white', 'black']),
+    'roe-deer': (1900, ['red-brown']),
+    'wild-boar': (1900, ['black-brown']),
 }
-PLAIN = {'rooster': 'poultry', 'mallard': 'waterbirds', 'german-giant': 'rabbitry'}
-TILE, GRID = 512, (4, 2)
+PLAIN = {'rooster': 'poultry', 'mallard': 'waterbirds', 'german-giant': 'rabbitry', 'wild-rabbit': 'woodlandEdge'}
+TILE, GRID = 512, (4, 3)
 CLIPS = {'idle': 'Idle', 'eat': 'Eating', 'walk': 'Walk'}
+RUNS = {'roe-deer', 'wild-boar'}  # these gallop too
 FPS, LEAST = 10, 16  # rows a second, and rows at least in a clip
 TENTH = 1e4  # positions are in tenths of a millimetre
 SOLE = .02  # m, what is this close to the lowest point is a foot
@@ -60,7 +63,7 @@ def turn(q):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
-def skeleton(tree, read):
+def skeleton(tree, read, names):
     """clip name -> bone matrices, one row for each frame and the first again at the end."""
     nodes = tree['nodes']
     parent = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
@@ -91,7 +94,7 @@ def skeleton(tree, read):
         return a + ((b if len(a) != 4 or a @ b > 0 else -b) - a) * u  # turn() makes the quaternion whole again
 
     found = {}
-    for clip, name in CLIPS.items():
+    for clip, name in names.items():
         (animation,) = [a for a in tree['animations'] if a['name'] == name]
         tracks = []
         for c in animation['channels']:
@@ -141,7 +144,7 @@ def furred(source, key, keep):
     columns = [c[used] for c in (position, *rest)]
     if columns[2].min() < -1e-3 or columns[2].max() > 1.001:
         raise ValueError(f'{key}: its texture repeats')
-    clips = skeleton(tree, read)
+    clips = skeleton(tree, read, {**CLIPS, **({'gallop': 'Gallop'} if key in RUNS else {})})
     return columns, index, clips, pace(columns[0], columns[4].astype(int), columns[5], clips['walk'])
 
 
@@ -215,7 +218,7 @@ def plain(source, key, group):
     def rabbit(clip, u):
         leap = max(0., wave(u * .5 / .6)) if u < .6 else 0.  # in the air for six tenths of a hop
         nibble = .1 + .03 * wave(6 * u) if clip == 'eat' else 0
-        return [about(anchors['hips'], nibble if clip != 'walk' else -.28 * math.cos(math.pi * u / .6) * (u < .6), move=(0, .13 * leap, 0) if clip == 'walk' else (0, 0, 0))]
+        return [about(anchors['hips'], nibble if clip != 'walk' else -.28 * math.cos(math.pi * u / .6) * (u < .6), move=(0, .22 * spec['span'] * leap, 0) if clip == 'walk' else (0, 0, 0))]
 
     poses = dict(rooster=rooster, mallard=mallard).get(key, rabbit)
     seconds = dict(idle=4., eat=3., walk={'rooster': .7, 'mallard': 2.}.get(key, .6))

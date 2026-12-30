@@ -192,6 +192,9 @@ async function start() {
   $('farmCheck').onchange = () => {
     scenery.lifeOptions.farm = $('farmCheck').checked;
   };
+  $('wildCheck').onchange = () => {
+    scenery.lifeOptions.wild = $('wildCheck').checked;
+  };
   $('oakCheck').onchange = () => {
     oak.enabled = $('oakCheck').checked;
   };

@@ -1,4 +1,4 @@
-"""Pack the birds of the sky: four species of animaJS, one light mesh each.
+"""Pack the birds of the sky: five species of animaJS, one light mesh each.
 
 Usage: python3 scripts/bake-flyby-birds.py <clone of github.com/maxliebscher/animaJS>
 animaJS is MIT, (c) 2026 maxliebscher: its notice is bench/demo-flyby/assets/birds-LICENSE.txt.
@@ -15,7 +15,7 @@ import sys
 import numpy as np
 
 ASSETS = Path(__file__).resolve().parents[1] / 'bench/demo-flyby/assets'
-SPECIES = {'buzzard': 'raptors', 'red-kite': 'raptors', 'barn-swallow': 'farmland', 'swift': 'streets'}
+SPECIES = {'buzzard': 'raptors', 'red-kite': 'raptors', 'barn-swallow': 'farmland', 'swift': 'streets', 'starling': 'farmland'}
 # Joint of each part, the same numbers as in birds.js. Legs are tucked away in flight.
 JOINTS = {'body': 0, 'head': 0, 'mantle': 0, 'tail': 0, 'armL': 1, 'handL': 2, 'armR': 3, 'handR': 4}
 TYPES = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}

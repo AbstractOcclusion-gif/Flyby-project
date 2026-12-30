@@ -12,12 +12,13 @@ import {loadPacked} from './coast.js';
 // reach: m from the camera. radius: m of the curve. height: m above the ground, least and most.
 // speed: m/s. settle: 1/s at which it follows the ground. beat: wingbeats a second. rest: share of its time a bird glides. stroke: rad of the arm.
 // dihedral: rad the wings are held up in a glide. sight: m past which it is drawn larger, to stay in sight.
-// over: the ground it keeps to. Among houses the height is counted from the roofs.
+// over: the ground it keeps to, 'field' for a flock that feeds on it. Among houses the height is counted from the roofs.
 const SPECIES = {
   buzzard: {cell: 620, share: 0.7, flock: [1, 2], reach: 500, radius: [38, 75], height: [55, 130], speed: 11, settle: 0.35, beat: 2, rest: 0.9, stroke: 0.42, dihedral: 0.2, sight: 110, over: 'any'},
   'red-kite': {cell: 900, share: 0.6, flock: [1, 1], reach: 500, radius: [50, 95], height: [40, 95], speed: 9.5, settle: 0.35, beat: 1.9, rest: 0.86, stroke: 0.4, dihedral: 0.06, sight: 110, over: 'any'},
   'barn-swallow': {cell: 110, share: 0.6, flock: [3, 7], reach: 150, radius: [16, 34], height: [1.4, 5], speed: 9.5, settle: 6, beat: 6.5, rest: 0.42, stroke: 0.75, dihedral: 0.05, sight: 22, over: 'open'},
   swift: {cell: 95, share: 0.6, flock: [4, 8], reach: 150, radius: [18, 42], height: [3, 16], speed: 15, settle: 1.2, beat: 7.5, rest: 0.6, stroke: 0.6, dihedral: -0.04, sight: 32, over: 'roofs'},
+  starling: {cell: 90, share: 0.7, flock: [7, 14], reach: 130, radius: [10, 24], height: [5, 11], speed: 11, settle: 3, beat: 9, rest: 0.2, stroke: 0.7, dihedral: 0.05, sight: 20, over: 'field'},
 };
 const FLIGHT = {
   most: 32, // birds of one species drawn at once
@@ -31,6 +32,12 @@ const FLIGHT = {
   gravity: 9.81,
   spell: 7, // s, the usual time between two bursts of wingbeats
   wood: 0.05, // share of tree cover the low flyers accept
+  // A flock that feeds on the ground: m at which it takes off, s it stays up at least, s to get up,
+  // s between its first and its last bird, m it is spread over, m from the ground to the middle of
+  // a bird, pecks a second and their angle.
+  feed: {alarm: 15, up: 22, climb: 2.4, ripple: 0.8, spread: 5, stand: 0.065, peck: 0.45, nod: 0.6},
+  tries: 16, // spots looked at in a cell for a home
+  folded: 9, // angle of the arms that means closed wings
   light: 0.03, // sine of the sun's height under which they sleep
 };
 const JOINTS = 4; // left arm, left hand, right arm, right hand
@@ -67,8 +74,11 @@ void main(){
  if(joint>.5){
   int side=joint>2.5?2:0;
   float way=side==0?1.:-1.;
+  if(place.w>=${FLIGHT.folded}.)p=pivots[side];
+  else{
   if(joint==2.||joint==4.){p=lift(p-pivots[side+1],way*pose.w)+pivots[side+1];n=lift(n,way*pose.w);}
   p=lift(p-pivots[side],way*place.w)+pivots[side];n=lift(n,way*place.w);
+  }
  }
  float cb=cos(pose.z),sb=sin(pose.z),cc=cos(pose.y),sc=sin(pose.y),ch=cos(pose.x),sh=sin(pose.x);
  mat3 bank=mat3(1.,0.,0.,0.,cb,sb,0.,-sb,cb),climb=mat3(cc,sc,0.,-sc,cc,0.,0.,0.,1.),turn=mat3(ch,0.,sh,0.,1.,0.,-sh,0.,ch);
@@ -108,11 +118,14 @@ export function homesNear(key, px, pz, lift) {
     for (let j = Math.floor((pz - reach) / cell); j <= (pz + reach) / cell; j++) {
       const r = (k) => hash2(i, j, salt + k);
       if (r(0) > share) continue;
-      const x = (i + r(1)) * cell,
-        z = (j + r(2)) * cell,
+      let x, z, away, above = null;
+      for (let k = 0; above === null && k < FLIGHT.tries; k++) {
+        x = (i + r(1 + 50 * k)) * cell;
+        z = (j + r(2 + 50 * k)) * cell;
         away = Math.hypot(x - px, z - pz);
-      const above = away > reach ? null : lift(x, z, spec.radius[1], spec.over);
-      if (above === null) continue;
+        above = lift(x, z, spec.radius[1], spec.over);
+      }
+      if (above === null || away > reach) continue;
       const count = Math.round(pick(flock, r(3)));
       const birds = Array.from({length: count}, (_, n) => {
         const b = (k) => hash2(i * 31 + n, j, salt + 40 + k),
@@ -128,10 +141,13 @@ export function homesNear(key, px, pz, lift) {
 }
 
 export function createBirds({scene, data, world, height, buildings, sun, shared, lighting}) {
-  const lift = (x, z, radius, over) => {
+  const closed = (x, z) => world.inWater?.(x, z) || world.trodden?.(x, z) || world.roadGap?.(x, z) < FLIGHT.feed.spread;
+  const lift = (x, z, wide, over) => {
     if (over === 'any') return 0;
+    const radius = over === 'field' ? FLIGHT.feed.spread : wide;
     const round = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]].map(([a, b]) => [x + a, z + b]);
     const roofs = round.filter(([a, b]) => buildings?.near(a, b).length).length;
+    if (over === 'field' && (roofs || closed(x, z))) return null;
     if (over === 'roofs' && roofs < 2) return null;
     if (roofs) return FLIGHT.roofs;
     return round.every(([a, b]) => world.canopy(a, b) < FLIGHT.wood) ? 0 : null;
@@ -165,30 +181,59 @@ export function createBirds({scene, data, world, height, buildings, sun, shared,
     [now, soon, later] = [{}, {}, {}];
   let clock = 0;
 
+  // A bird of a feeding flock: on the ground until somebody comes. True while it is there.
+  function feed({mesh, place, pose}, home, bird, dt) {
+    const {climb, ripple, spread, stand, peck, nod} = FLIGHT.feed,
+      turn = 2 * Math.PI * ((bird.seed * 7) % 1),
+      reach = spread * Math.sqrt((bird.seed * 13) % 1),
+      up = clock < home.until && clock > home.fright + ripple * bird.seed;
+    bird.spot ??= {x: home.x + reach * Math.cos(turn), z: home.z + reach * Math.sin(turn)};
+    bird.aloft = T.MathUtils.clamp((bird.aloft ?? 0) + (up ? dt : -dt) / climb, 0, 1);
+    if (bird.aloft > 0) return false;
+    const k = mesh.geometry.instanceCount++,
+      {x, z} = bird.spot;
+    bird.y = height(x, z) + stand;
+    bird.at = {x, z, heading: 3 * turn};
+    place.setXYZW(k, x, bird.y, z, FLIGHT.folded);
+    pose.setXYZW(k, 3 * turn, -nod * Math.max(0, Math.sin(2 * Math.PI * (peck * clock + 5 * bird.seed))), 0, 0);
+    return true;
+  }
+  function alarm(home, p) {
+    if (Math.hypot(home.x - p.x, home.z - p.z, height(home.x, home.z) - p.y) > FLIGHT.feed.alarm) return;
+    if (!(clock < home.until)) home.fright = clock;
+    home.until = clock + FLIGHT.feed.up;
+  }
   function fly(flock, home, bird, dt) {
     const {spec, mesh, place, pose} = flock,
       k = mesh.geometry.instanceCount++;
     curve(bird, clock, now);
     curve(bird, clock + FLIGHT.look[0], soon);
     curve(bird, clock + FLIGHT.look[1], later);
-    const x = home.x + now.x,
-      z = home.z + now.z,
+    const aloft = T.MathUtils.smoothstep(bird.aloft ?? 1, 0, 1),
+      rising = aloft < 1;
+    const x = T.MathUtils.lerp(bird.spot?.x ?? 0, home.x + now.x, aloft),
+      z = T.MathUtils.lerp(bird.spot?.z ?? 0, home.z + now.z, aloft),
       heading = Math.atan2(soon.z - now.z, soon.x - now.x),
       next = Math.atan2(later.z - soon.z, later.x - soon.x),
       speed = Math.hypot(soon.x - now.x, soon.z - now.z) / FLIGHT.look[0],
       turn = Math.atan2(Math.sin(next - heading), Math.cos(next - heading)) / (0.5 * FLIGHT.look[1]);
-    const wanted = height(x, z) + bird.height * (1 + FLIGHT.sway[0] * Math.sin(FLIGHT.sway[1] * bird.rate * clock + 9 * bird.seed)),
+    const wanted = height(x, z) + aloft * bird.height * (1 + FLIGHT.sway[0] * Math.sin(FLIGHT.sway[1] * bird.rate * clock + 9 * bird.seed)),
       before = bird.y ?? wanted;
     bird.y = bird.y === null ? wanted : T.MathUtils.damp(before, wanted, spec.settle, dt);
     const climb = dt > 0 ? Math.atan2((bird.y - before) / dt, Math.max(speed, 1)) : 0,
       bank = T.MathUtils.clamp(Math.atan((speed * turn) / FLIGHT.gravity), -FLIGHT.bank, FLIGHT.bank);
     // Bursts of wingbeats between two glides.
     const cycle = T.MathUtils.euclideanModulo(clock / (FLIGHT.spell * (0.7 + 0.6 * bird.seed)) + bird.seed * 7, 1),
-      effort = T.MathUtils.smoothstep(cycle, spec.rest, spec.rest + 0.05) * (1 - T.MathUtils.smoothstep(cycle, 0.95, 1)),
+      effort = rising ? 1 : T.MathUtils.smoothstep(cycle, spec.rest, spec.rest + 0.05) * (1 - T.MathUtils.smoothstep(cycle, 0.95, 1)),
       beat = 2 * Math.PI * (spec.beat * clock + bird.seed);
     place.setXYZW(k, x, bird.y, z, spec.dihedral + effort * spec.stroke * Math.sin(beat));
     // The hand trails the arm by a quarter of a beat.
-    pose.setXYZW(k, heading, climb, bank, -0.5 * spec.dihedral + effort * 0.8 * spec.stroke * Math.sin(beat - Math.PI / 2));
+    // On its way up or down it looks where it goes, not along its curve.
+    if (bird.at) {
+      const moved = Math.hypot(x - bird.at.x, z - bird.at.z);
+      if (moved > 0) bird.at = {x, z, heading: rising ? Math.atan2(z - bird.at.z, x - bird.at.x) : heading};
+    }
+    pose.setXYZW(k, bird.at?.heading ?? heading, climb, rising ? 0 : bank, -0.5 * spec.dihedral + effort * 0.8 * spec.stroke * Math.sin(beat - Math.PI / 2));
   }
   return {
     group,
@@ -210,9 +255,11 @@ export function createBirds({scene, data, world, height, buildings, sun, shared,
         mesh.geometry.instanceCount = 0;
         for (const home of homes) {
           const near = Math.hypot(home.away, p.y - height(home.x, home.z) - spec.height[0]) < spec.reach;
+          if (spec.over === 'field') alarm(home, p);
           for (const bird of home.birds)
-            if (near && mesh.geometry.instanceCount < FLIGHT.most) fly(flock, home, bird, dt);
-            else bird.y = null; // it starts again at its height, not where it was last seen
+            if (near && mesh.geometry.instanceCount < FLIGHT.most) {
+              if (spec.over !== 'field' || !feed(flock, home, bird, dt)) fly(flock, home, bird, dt);
+            } else bird.y = null; // it starts again at its height, not where it was last seen
         }
         mesh.visible = mesh.geometry.instanceCount > 0;
         place.needsUpdate = pose.needsUpdate = true;

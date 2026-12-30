@@ -11,6 +11,8 @@ const HERD = {
   reach: 140, // m from the camera
   mix: 0.35, // s from one movement to the next
   turn: 1.8, // rad/s
+  bolt: 5, // rad/s when it runs away
+  spread: 0.35, // rad between the ways of a group that runs away
   arrive: 0.25, // m from where it wanted to go
   gap: 0.7, // share of two animals' lengths they keep between them
   dusk: -0.03, // sine of the sun's height under which they rest
@@ -19,7 +21,8 @@ const HERD = {
   shadow: [0.95, 0.62, 0.5], // half width and length of the shadow, times the animal's, and its strength
 };
 // stay: s of each movement, least and most. stroll: chance to go elsewhere next. eat: chance to eat, else it stands.
-// indoors: it sleeps in its house. level: it stays upright on a slope.
+// indoors: it sleeps in its house. level: it stays upright on a slope. night: it is up at night.
+// run: m/s when it runs away. haste: speed of that movement.
 const HABITS = {
   goat: {stay: [3, 11], stroll: 0.35, eat: 0.6},
   'draft-horse': {stay: [6, 18], stroll: 0.3, eat: 0.7},
@@ -28,8 +31,11 @@ const HABITS = {
   rooster: {stay: [2, 7], stroll: 0.4, eat: 0.35, indoors: true, level: true},
   mallard: {stay: [2, 8], stroll: 0.6, eat: 0.35, level: true},
   'german-giant': {stay: [3, 12], stroll: 0.3, eat: 0.6, indoors: true},
+  'roe-deer': {stay: [4, 12], stroll: 0.35, eat: 0.65, night: true, run: 11, haste: 1},
+  'wild-boar': {stay: [3, 9], stroll: 0.45, eat: 0.75, night: true, run: 7.5, haste: 1},
+  'wild-rabbit': {stay: [2, 9], stroll: 0.4, eat: 0.7, night: true, run: 6, haste: 2.2},
 };
-const TILES = [4, 2], // coats in the texture
+const TILES = [4, 3], // coats in the texture
   TENTH = 1e-4, // m, the unit of a position
   // Arrays of a species, in the order of the bake: type, width, read as a share of one.
   PARTS = {
@@ -144,33 +150,46 @@ const instanced = (geometry, count, widths) =>
   );
 
 // groups: [{kind, count, coats, area: {x, z, yaw, long, short}, water}], half sizes in m,
-// yaw in degrees as in site.js, water: height of the surface it swims on.
-export function createHerd({scene, data, groups, height, sun, shared, lighting}) {
+// yaw in degrees as in site.js, water: height of the surface it swims on. A group without
+// an area is not there. steer(x, z, heading): the way a frightened animal takes from here.
+export function createHerd({scene, data, groups: wanted, height, sun, shared, lighting, steer = (x, z, heading) => heading}) {
   const root = new T.Group();
   root.name = 'Herd';
   scene.add(root);
   const animals = [];
-  groups.forEach(({kind, count, coats, area, water}, g) => {
+  const groups = wanted.map(({kind, count, coats, area, water}, g) => {
+    const group = {kind, area, water, flight: null, animals: []};
     const spec = data.species[kind];
     if (!spec) throw Error('No animal called ' + kind);
     for (let k = 0; k < count; k++) {
       const animal = {
-        kind, spec, area, water, habits: HABITS[kind], coat: spec.coats[(coats?.[k] ?? k) % spec.coats.length] ?? -1,
-        seed: 97 * g + k, drawn: 0, x: 0, z: 0, heading: 0, target: null, clip: 'idle', time: 0, old: 'idle', oldTime: 0, mix: 0, left: 0,
+        kind, spec, group, water, habits: HABITS[kind], coat: spec.coats[(coats?.[k] ?? k) % spec.coats.length] ?? -1,
+        seed: 97 * g + k, drawn: 0, there: true, x: 0, z: 0, heading: 0, target: null, clip: 'idle', time: 0, old: 'idle', oldTime: 0, mix: 0, left: 0,
       };
-      Object.assign(animal, somewhere(animal));
-      animal.heading = 2 * Math.PI * chance(animal);
-      animal.left = T.MathUtils.lerp(0, animal.habits.stay[1], chance(animal));
-      animal.time = chance(animal) * spec.clips.idle[2];
+      group.animals.push(animal);
       animals.push(animal);
     }
+    if (area) settle(group, area);
+    return group;
   });
+  // The first of a group, all of them unless told otherwise, come to live on an area.
+  function settle(group, area, count = group.animals.length) {
+    Object.assign(group, {area, flight: null});
+    group.animals.forEach((a, k) => {
+      a.there = k < count;
+      if (!a.there) return;
+      Object.assign(a, somewhere(a), {clip: 'idle', mix: 0, target: null});
+      a.heading = 2 * Math.PI * chance(a);
+      a.left = T.MathUtils.lerp(0, a.habits.stay[1], chance(a));
+      a.time = chance(a) * a.spec.clips.idle[2];
+    });
+  }
   function chance(animal) {
     return hash2(animal.seed, animal.drawn++, 5);
   }
   // A spot of its ground, its own length away from the edge.
   function somewhere(animal) {
-    const {x, z, yaw, long, short} = animal.area,
+    const {x, z, yaw, long, short} = animal.group.area,
       a = T.MathUtils.degToRad(yaw),
       inside = (half) => (2 * chance(animal) - 1) * Math.max(0.3 * half, half - 0.5 * animal.spec.size[2]);
     const [u, v] = [inside(long), inside(short)];
@@ -184,7 +203,7 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
     const {stay, stroll, eat} = animal.habits;
     animal.target = null;
     animal.left = T.MathUtils.lerp(...stay, chance(animal));
-    if (light < HERD.dusk) return play(animal, 'idle');
+    if (light < HERD.dusk && !animal.habits.night) return play(animal, 'idle');
     if (animal.spec.clips.crow && light < HERD.dawn && animal.clip !== 'crow') {
       animal.left = animal.spec.clips.crow[2];
       return play(animal, 'crow');
@@ -201,15 +220,27 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
   }
   const crowded = (animal, x, z) =>
     animals.some((o) => {
-      if (o === animal) return false;
+      if (o === animal || !o.group.area || !o.there) return false;
       const now = Math.hypot(o.x - animal.x, o.z - animal.z),
         next = Math.hypot(o.x - x, o.z - z);
       return next < now && next < (HERD.gap * (o.spec.size[2] + animal.spec.size[2])) / 2;
     });
+  function bolt(animal, dt) {
+    const {habits, group, spec} = animal,
+      lean = HERD.spread * (((animal.seed * 0.618) % 1) - 0.5),
+      way = steer(animal.x, animal.z, group.flight.heading + lean) - animal.heading;
+    play(animal, spec.clips.gallop ? 'gallop' : 'walk');
+    animal.target = null;
+    animal.left = 0; // it looks around once it stops
+    animal.heading += T.MathUtils.clamp(Math.atan2(Math.sin(way), Math.cos(way)), -HERD.bolt * dt, HERD.bolt * dt);
+    animal.x += Math.sin(animal.heading) * habits.run * dt;
+    animal.z += Math.cos(animal.heading) * habits.run * dt;
+  }
   function live(animal, dt, light) {
-    animal.time += dt;
+    animal.time += dt * (animal.group.flight ? animal.habits.haste : 1);
     animal.oldTime += dt;
     animal.mix = Math.max(0, animal.mix - dt / HERD.mix);
+    if (animal.group.flight) return bolt(animal, dt);
     if (!animal.target) {
       animal.left -= dt;
       if (animal.left <= 0) decide(animal, light);
@@ -226,6 +257,8 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
     animal.x = x;
     animal.z = z;
   }
+  const inReach = (a, p) =>
+    a.group.area && a.there && Math.hypot(a.x - p.x, a.z - p.z) < HERD.reach && Math.abs(p.y - height(a.x, a.z)) < HERD.reach;
   const row = ({clips}, clip, time) => clips[clip][0] + T.MathUtils.euclideanModulo(time / clips[clip][2], 1) * clips[clip][1];
 
   const meshes = [...new Set(animals.map((a) => a.kind))].map((kind) => {
@@ -236,7 +269,6 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
       if (part !== 'index' && part !== 'bones') geometry.setAttribute(part, new T.BufferAttribute(spec[part], width, share));
     geometry.setIndex(new T.BufferAttribute(spec.index, 1));
     const attributes = instanced(geometry, own.length, {place: 4, motion: 4, coat: 1});
-    own.forEach((a, k) => attributes.coat.setX(k, a.coat));
     const bones = new T.DataTexture(spec.bones, 3 * spec.bones.length / (12 * spec.rows), spec.rows, T.RGBAFormat, T.HalfFloatType);
     bones.magFilter = bones.minFilter = T.LinearFilter;
     bones.needsUpdate = true;
@@ -250,7 +282,7 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
     mesh.name = kind;
     mesh.frustumCulled = false;
     root.add(mesh);
-    return {mesh, own, bones, ...attributes};
+    return {mesh, own, bones, habits: HABITS[kind], ...attributes};
   });
   const quad = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)),
     under = instanced(quad, animals.length, {place: 4, extent: 4}),
@@ -262,20 +294,24 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
   return {
     group: root,
     animals,
+    groups,
+    settle,
     update({position: p}, dt, on) {
       const light = sun.value.y;
-      const near = on && animals.some((a) => Math.hypot(a.x - p.x, a.z - p.z) < HERD.reach && Math.abs(p.y - height(a.x, a.z)) < HERD.reach);
+      const near = on && animals.some((a) => inReach(a, p));
       root.visible = near;
       if (!near) return;
       clock += dt;
       quad.instanceCount = 0;
-      for (const {mesh, own, place, motion} of meshes) {
+      for (const {mesh, own, habits, place, motion, coat} of meshes) {
         const {geometry} = mesh;
-        mesh.visible = !(own[0].habits.indoors && light < HERD.dusk);
+        mesh.visible = !(habits.indoors && light < HERD.dusk);
         if (!mesh.visible) continue;
-        geometry.instanceCount = own.length;
-        own.forEach((a, k) => {
+        let k = 0;
+        for (const a of own) {
+          if (!a.group.area || !a.there) continue;
           live(a, dt, light);
+          if (!inReach(a, p)) continue;
           const {x, z, heading, spec, water} = a,
             [wide, , long] = spec.size;
           let y = water,
@@ -292,8 +328,11 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
           } else y += HERD.bob[0] * Math.sin(HERD.bob[1] * clock + a.seed);
           place.setXYZW(k, x, y, z, heading);
           motion.setXYZW(k, row(spec, a.clip, a.time), row(spec, a.old, a.oldTime), a.mix, ahead);
-        });
-        place.needsUpdate = motion.needsUpdate = true;
+          coat.setX(k++, a.coat);
+        }
+        geometry.instanceCount = k;
+        mesh.visible = k > 0;
+        place.needsUpdate = motion.needsUpdate = coat.needsUpdate = true;
       }
       under.place.needsUpdate = under.extent.needsUpdate = true;
     },
@@ -306,7 +345,6 @@ export function createHerd({scene, data, groups, height, sun, shared, lighting})
       }
       quad.dispose();
       shadows.material.dispose();
-      data.coats?.dispose();
     },
   };
 }

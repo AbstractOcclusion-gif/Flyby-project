@@ -432,9 +432,10 @@ test('birds live over this place: never in the ground, at the speed and the turn
         const n = mesh.geometry.instanceCount;
         if (n) seen.add(key);
         for (let k = 0; k < 4 * n; k++) assert.ok(Number.isFinite(at.array[k]) && Number.isFinite(pose.array[k]));
-        for (let k = 0; k < n; k++) assert.ok(Math.abs(pose.array[4 * k + 1]) < 0.75, `${key} climbs at ${pose.array[4 * k + 1]} rad`);
+        for (let k = 0; k < n; k++) assert.ok(spec.over === 'field' || Math.abs(pose.array[4 * k + 1]) < 0.75, `${key} climbs at ${pose.array[4 * k + 1]} rad`);
         for (let k = 0; k < n; k++) {
           const [bx, by, bz] = at.array.subarray(4 * k, 4 * k + 3);
+          if (spec.over === 'field') continue; // the next test
           assert.ok(by > world.heightAt(bx, bz) + 0.3, `${key} in the ground at ${bx}, ${bz}`);
           if (!step || before[f][0] !== n) continue;
           const speed = 30 * Math.hypot(bx - before[f][1][4 * k], bz - before[f][1][4 * k + 2]);
@@ -488,4 +489,79 @@ test('a herd stays on its ground, at its pace, and sleeps at night', async () =>
   assert.equal(herd.group.children.find((m) => m.name === 'chicken').visible, false);
   assert.equal(herd.group.children.find((m) => m.name === 'goat').visible, true);
   herd.dispose();
+});
+
+const life = async () => {
+  const {records} = decodeDistrict(read('district.gz'), bytes('facts.bin')),
+    lots = new Int16Array(bytes('buildings.bin')),
+    houses = records.map((_, i) => [lots[8 * i] / 4, lots[8 * i + 1] / 4]);
+  const near = (x, z) => houses.filter(([a, b]) => Math.hypot(a - x, b - z) < 30);
+  return {near, surface: (x, z) => near(x, z).find(([a, b]) => Math.hypot(a - x, b - z) < 6)};
+};
+
+test('starlings feed on the ground and take off when somebody comes', async () => {
+  const {createBirds, decodeBirds} = await import('../../bench/demo-flyby/birds.js');
+  const all = decodeBirds(Uint8Array.from(gunzipSync(readFileSync(new URL('../../assets/birds.gz', folder)))).buffer);
+  const birds = createBirds({
+    scene: new Scene(), data: {starling: all.starling}, world, height: world.heightAt, buildings: await life(),
+    sun: {value: new Vector3(0, 1, 0)}, shared: {}, lighting: '',
+  });
+  const [flock] = birds.flocks,
+    camera = new PerspectiveCamera(),
+    {x, z} = Object.values(place.walks)[0];
+  for (let k = 0; !flock.homes.length; k++) {
+    assert.ok(k < 60, 'no flock within 6 km');
+    camera.position.set(x + 100 * k, world.heightAt(x + 100 * k, z) + 2, z);
+    birds.update(camera, 0.05, true);
+  }
+  const [home] = flock.homes,
+    heights = () => home.birds.map((b) => b.y - world.heightAt(b.spot.x, b.spot.z)),
+    go = (far, seconds) => {
+      camera.position.set(home.x + far, world.heightAt(home.x + far, home.z) + 1.7, home.z);
+      for (let s = 0; s < seconds; s += 0.05) birds.update(camera, 0.05, true);
+    };
+  go(40, 1);
+  assert.ok(heights().every((h) => h < 0.1), 'they sit');
+  go(8, 5);
+  assert.ok(home.birds.every((b) => b.aloft === 1 && b.y > world.heightAt(home.x, home.z) - 5), 'they are up');
+  go(40, 30);
+  assert.ok(heights().every((h) => h < 0.1), 'they are back');
+  birds.dispose();
+});
+
+test('wild animals live in open ground, run from the walker and never through a house', async () => {
+  const {createWild} = await import('../../bench/demo-flyby/wild.js');
+  const {decodeHerd} = await import('../../bench/demo-flyby/herd.js');
+  const species = decodeHerd(Uint8Array.from(gunzipSync(readFileSync(new URL('../../assets/animals.gz', folder)))).buffer);
+  const buildings = await life(),
+    sun = {value: new Vector3(0, 0.2, 0)};
+  const wild = createWild({scene: new Scene(), data: {species}, world, height: world.heightAt, buildings, sun, shared: {}, lighting: ''});
+  const camera = new PerspectiveCamera(),
+    {x, z} = Object.values(place.walks)[0],
+    met = new Map(),
+    dt = 0.05;
+  const at = (a, b) => camera.position.set(a, world.heightAt(a, b) + 1.7, b);
+  for (let k = 0; k < 90 && met.size < 3; k++) {
+    at(x + 90 * (k % 10) - 450, z + 90 * Math.floor(k / 10) - 400);
+    wild.update(camera, dt, true);
+    for (const g of wild.groups) {
+      if (!g.area || met.has(g.kind)) continue;
+      assert.ok(!buildings.near(g.area.x, g.area.z).length, `${g.kind} in a village`);
+      // Walk up to them, then stand still.
+      const from = {...g.area};
+      at(from.x + 9, from.z);
+      wild.update(camera, dt, true);
+      assert.ok(g.flight, `${g.kind} does not mind`);
+      const start = g.animals.filter((a) => a.there).map((a) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z));
+      for (let s = 0; s < 3; s += dt) {
+        wild.update(camera, dt, true);
+        for (const a of g.animals) if (a.there) assert.ok(Number.isFinite(a.x + a.z + a.heading));
+      }
+      const gone = g.animals.filter((a) => a.there).map((a, i) => Math.hypot(a.x - camera.position.x, a.z - camera.position.z) - start[i]);
+      met.set(g.kind, Math.min(...gone));
+    }
+  }
+  assert.deepEqual([...met.keys()].sort(), ['roe-deer', 'wild-boar', 'wild-rabbit']);
+  for (const [kind, far] of met) assert.ok(far > 4, `${kind} ran ${far} m`);
+  wild.dispose();
 });
