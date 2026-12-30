@@ -1651,9 +1651,22 @@ body.walking #brand:before {content:'F03'!important}
 #startCraft button {min-height:46px;padding:4px 6px;font-size:14px}
 #startCraft button:not(.selected) {background:#ffffff17}
 #startWays {display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+#start [data-way][hidden] {display:none}
+#startWays:has([hidden]) {grid-template-columns:1fr}
 #start [data-way] {padding:12px;background:#ffffff0d;border-radius:14px}
 #start h3 {margin:2px 4px 10px;font-size:17px;color:var(--gold)}
 #start [data-way] > div {display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 #start [data-way] button {min-height:46px;padding:4px 6px;font-size:14px;line-height:1.2;background:#ffffff17;white-space:normal;touch-action:pan-y}
 #start [data-way] button:active {background:var(--gold);color:#082338}
 @media (max-width:640px) {#startWays {grid-template-columns:1fr}#start {place-items:start center}#start [data-way] > div {grid-template-columns:repeat(3,1fr)}}
+
+/* A place with no land: nothing to drive, survey or light up. */
+body:not(.open) [data-open],
+.open #roadMenu,
+.open #opts > h3:first-child,
+.open #landPanel,
+.open [data-inland],
+.open #aircraftControls > label,
+.open label:has(#cityGlow),
+.open .row:has([for=glowPower]),
+.open #glowPower {display:none!important}

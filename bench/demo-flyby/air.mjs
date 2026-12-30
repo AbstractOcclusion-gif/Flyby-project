@@ -34,6 +34,7 @@ const n = arr(),
   c = arr(),
   m = arr();
 const signed = (v) => 2 * v - 1;
+const form = {cut: 0, top: 1};
 // Estimate vertical wind from the slope along the local mean wind.
 // Limit the influence of cliffs, smooth over 180 m, and fade with clearance.
 export function ridgeLift(p, wind, ground) {
@@ -90,6 +91,12 @@ export class Atmosphere {
       m,
     );
   }
+  // The threshold and the height of the tops there. Over open sea they follow the cloud patterns (cloud-patterns.js).
+  formAt(x, z, h) {
+    if (this.patterns) return this.patterns.cutAt(this.cut, x, z, h, form);
+    form.cut = this.cut;
+    return form;
+  }
   // The cloud shader remaps each lookup after wind, curl and solar offsets.
   // Leave the regional humidity and small-scale noise in world coordinates.
   field(data, width, depth, x, z, h) {
@@ -107,8 +114,9 @@ export class Atmosphere {
     const x = X - this.wind.x,
       y = Y,
       z = Z - this.wind.y;
-    this.field(this.tower, 224, 72, x, z, h);
-    let d = c[0] * 1030 - 720 - this.cut;
+    const {cut, top} = this.formAt(x, z, h);
+    this.field(this.tower, 224, 72, x, z, Math.min(1, h * top));
+    let d = c[0] * 1030 - 720 - cut;
     const shelf = this.shower?.w ? shelfDistance(this.shower, X, Z, Y, c[0]) : -1000;
     d = Math.max(d, shelf);
     if (d < -112) return 0;
@@ -146,8 +154,8 @@ export class Atmosphere {
       wx += signed(w[2]) * 7;
       wy += signed(w[0]) * 7;
       wz += signed(w[1]) * 7;
-      this.field(this.tower, 224, 72, x + wx * freq, z + wz * freq, h + (wy * freq) / 2304);
-      d = c[0] * 1030 - 720 - this.cut + (signed(n[3]) * 32 + signed(f[3]) * 17 + signed(w[3]) * 10) * freq;
+      this.field(this.tower, 224, 72, x + wx * freq, z + wz * freq, Math.min(1, h * top + (wy * freq) / 2304));
+      d = c[0] * 1030 - 720 - cut + (signed(n[3]) * 32 + signed(f[3]) * 17 + signed(w[3]) * 10) * freq;
     }
     d += (region[0] - 0.5) * 106 + (region[1] - 0.4) * 100 * S(h, 0.52, 0.9);
     return S(Math.max(d, shelf), -38, 109) * S(h, 0, 0.062) * (1 - S(h, 0.95, 1));
@@ -161,9 +169,11 @@ export class Atmosphere {
       x += direction.x * dy;
       z += direction.z * dy;
     }
-    this.field(data, 112, 36, x, z, (pos.y - place.cloudBase) / 2304);
+    const h = Math.max(0, (pos.y - place.cloudBase) / 2304),
+      {cut, top} = this.formAt(x, z, h);
+    this.field(data, 112, 36, x, z, Math.min(1, h * top));
     const rank = weights.x * c[0] + weights.y * c[1] + weights.z * c[2];
-    return 1 - 0.97 * S(rank * 1030 - 720 - this.cut, -28, 59);
+    return 1 - 0.97 * S(rank * 1030 - 720 - cut, -28, 59);
   }
   update(plane, dt, env) {
     const {pos: p, q} = plane;

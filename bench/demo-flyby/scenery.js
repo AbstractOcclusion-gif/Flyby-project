@@ -7,6 +7,7 @@ import {limitBreakers} from './waterline.js';
 import {bankShader} from './bank-shader.js';
 import {shelfGLSL} from './surf.js';
 import {makeTerrain} from './terrain-view.js';
+import {createOpenSea, openWater, openWaterGLSL, roundSea, SEA_LEVELS, SEA_RADIUS} from './open-sea.js';
 import {createSeaLight} from './sea-light.js';
 import {seaTargets, advanceSea} from './sea-state.js';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
@@ -201,7 +202,12 @@ export async function createScenery(
   const sea = createOceanSurface({
     sky: skyFromWeather(view, {celestial: false, water: true}),
     fft: false,
-    clipmap: {gridResolution: 40, finestCellMeters: 0.72, outerRadiusMeters: 25000},
+    clipmap: {
+      gridResolution: 40,
+      finestCellMeters: 0.72,
+      outerRadiusMeters: 25000,
+      ...(place.open && {outerRadiusMeters: SEA_RADIUS, maxLevels: SEA_LEVELS}),
+    },
     settings: {...OCEAN_PRESETS.rolling, swellLength: 76},
   });
   const {material} = sea;
@@ -241,7 +247,8 @@ export async function createScenery(
       'max(cameraPosition.y*.042, range*.172)',
     );
   const field = bindWaves(material);
-  material.vertexShader = limitBreakers(material.vertexShader);
+  if (!place.open) material.vertexShader = limitBreakers(material.vertexShader);
+  else Object.assign(material.uniforms, volume.patterns.uniforms, {shadeGrid, cut, seaWind: {value: 0}});
   const base = material.fragmentShader.split('  float fold =')[0];
   if (base === material.fragmentShader) throw Error('Ocean shader version');
   material.fragmentShader =
@@ -261,14 +268,14 @@ export async function createScenery(
  ${volume.uniforms.shower ? showerSurface + 'varying float windPulse;' : ''}
  ${bankShader}
  ${directLightGLSL}
- ${shelfGLSL}
- ${floorGLSL}
+ ${place.open ? openWaterGLSL : shelfGLSL + floorGLSL}
  ${APERIODIC_GLSL}
  vec4 tile(vec2 q,ivec2 cell,vec2 dx,vec2 dy){
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
-    ) + surface(volume.uniforms.shower);
-  const terrain = await makeTerrain(
+    ) + (place.open ? openWater(surface(volume.uniforms.shower)) : surface(volume.uniforms.shower));
+  if (place.open) roundSea(material);
+  const terrain = await (place.open ? createOpenSea(material.uniforms, fog.uniforms) : makeTerrain(
     scene,
     material.uniforms,
     fog.uniforms,
@@ -278,7 +285,8 @@ export async function createScenery(
     detail,
     oak,
     sunlight,
-  );
+  ));
+  if (place.open) sunlight.options.terrainShadows.value = sunlight.options.buildingShadows.value = false; // nothing casts one
   Object.assign(terrain.seabed, {boats: {value: true}, boatMotion: {value: true}});
   const harbourOptions = {
     traffic: {value: true},
@@ -298,7 +306,8 @@ export async function createScenery(
     ? await (await import('./port.js')).createPort({scene, renderer, terrain, sunlight, field, water: material.uniforms, options: harbourOptions})
     : null;
   sea.setEnvironment(view.environment);
-  if (place.coast) scene.add(sea.mesh);
+  const wet = place.coast || place.open;
+  if (wet) scene.add(sea.mesh);
   const controls = {foam: 1, glint: 1};
   return {
     controls,
@@ -346,7 +355,7 @@ export async function createScenery(
     height(p, camera) {
       // Wave sampling can early-out above 24 m. Terrain never does.
       const land = terrain.clearance(p.x, p.z);
-      return place.coast ? Math.max(land, field.height(p, camera)) : land;
+      return wet ? Math.max(land, field.height(p, camera)) : land;
     },
     update(camera, dt, instant) {
       light.update(cut.value, sunlight.options.earthClouds.value);
@@ -362,6 +371,7 @@ export async function createScenery(
         glint: controls.glint,
       });
       material.uniforms.breakTiling.value = waves.aperiodic;
+      if (place.open) material.uniforms.seaWind.value = speed;
       material.uniforms.breakingSea.value = heights.breakers;
       // Use the weather adapter's wind directly for small-scale chop. Fixed
       // sea states and manual heights deliberately bypass that multiplier.

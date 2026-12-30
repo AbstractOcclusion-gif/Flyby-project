@@ -1,0 +1,247 @@
+// How the low clouds are laid out over an endless sea: scattered, in streets, in open or closed cells, or as one deck.
+// The map, the weights and the shader hooks are Universe's (demo-earth/weather/formations.js), on a flat chart in metres
+// instead of the globe. The near and the far clouds, their shadows and the air that shakes the aircraft all ask it.
+import {DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping, Vector4} from 'three';
+
+const SIDE = 256, // texels
+  SPAN_KM = 120; // of the map, before it repeats
+// Neighbouring streets and cells, as whole periods of the map.
+const STREET_ROWS = 24, // 5 km apart. Measured: 2 to 8 km
+  CELL_COLUMNS = 4; // 30 km across. Measured: 10 to 100 km
+const CONTRAST = 0.6, // largest change of the cloud threshold, in units of the ranked field
+  METRES_PER_RANK = 1030, // of the ranked field, as in light.js
+  CLOSING = 600; // of the threshold above a flattened top, so that the field does not repeat its last slice
+const RESPONSE = 0.35; // per second, of a pattern to another weather
+// The map bends slowly, so that its repeats never line up: km of shift, then radians per km along both axes.
+const BENDS = [
+  [14, 0.0157, 0.0113, 0.0061, -0.0083],
+  [3.4, 0.042, 0.036, 0.019, -0.027],
+  [0.74, 0.18, 0.23, 0.18, -0.21],
+];
+
+// Weights of: streets, cells (negative opens their centres), how much the height of the towers varies, a flattening of
+// all tops, and the share of the field that fills the gaps of a deck.
+export const PATTERNS = Object.freeze({
+  scattered: {label: 'Scattered', weights: [0, 0, 1.3, 0, 0]},
+  streets: {label: 'Streets', weights: [1, 0, 0.8, 0, 0]},
+  open: {label: 'Open cells', weights: [0, -1, 0.6, 0, 0]},
+  closed: {label: 'Closed cells', weights: [0, 1, 0.3, 0.8, 0]},
+  sea: {label: 'Sea of clouds', weights: [0, 0.35, 0.5, 3.6, 0.46]},
+});
+// The pattern each weather brings.
+const BY_WEATHER = {
+  clear: 'scattered',
+  'cloudy 1': 'streets',
+  'cloudy 2': 'scattered',
+  'cloudy 3': 'closed',
+  overcast: 'sea',
+  rainy: 'closed',
+  stormy: 'scattered',
+  foggy: 'sea',
+  snowy: 'open',
+};
+
+function makePatterns(size, seed = 77) {
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  // Smooth noise that repeats after a whole number of lattice cells.
+  function noise(columns, rows = columns) {
+    const lattice = Float32Array.from(
+      { length: columns * rows },
+      () => 2 * random() - 1,
+    );
+    const fade = (t) => t * t * (3 - 2 * t);
+    return (u, v) => {
+      const x = u * columns,
+        y = v * rows,
+        i = Math.floor(x),
+        j = Math.floor(y),
+        a = fade(x - i),
+        b = fade(y - j);
+      const at = (p, q) =>
+        lattice[
+          (((q % rows) + rows) % rows) * columns +
+            (((p % columns) + columns) % columns)
+        ];
+      return (
+        (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) +
+        (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b
+      );
+    };
+  }
+  // Equal coverage for every pattern: keep only the order of the values.
+  function rank(field) {
+    const order = Array.from(field.keys()).sort((a, b) => field[a] - field[b]);
+    const out = new Uint8Array(field.length);
+    order.forEach(
+      (index, k) => (out[index] = Math.round((255 * k) / (field.length - 1))),
+    );
+    return out;
+  }
+  const cells = [];
+  for (let j = 0; j < CELL_COLUMNS; j++)
+    for (let i = 0; i < CELL_COLUMNS; i++)
+      cells.push([
+        (i + 0.5 * (j % 2) + 0.7 * (random() - 0.5)) / CELL_COLUMNS,
+        (j + 0.7 * (random() - 0.5)) / CELL_COLUMNS,
+      ]);
+  const bend = noise(4, 6),
+    pinch = noise(9, 12),
+    breaks = noise(20, 34),
+    ragged = noise(30),
+    drift = [noise(9), noise(9)],
+    stage = noise(11),
+    turret = noise(31);
+  const total = size * size,
+    streets = new Float32Array(total),
+    rims = new Float32Array(total),
+    growth = new Float32Array(total);
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const k = j * size + i,
+        u = i / size,
+        v = j / size;
+      const row = STREET_ROWS * v + 0.9 * bend(u, v) + 0.45 * pinch(u, v);
+      streets[k] =
+        Math.cos(2 * Math.PI * row) + 0.75 * breaks(u, v) + 0.35 * pinch(v, u);
+      const x = u + (0.22 * drift[0](u, v)) / CELL_COLUMNS,
+        y = v + (0.22 * drift[1](u, v)) / CELL_COLUMNS;
+      let first = Infinity,
+        second = Infinity;
+      for (const [a, b] of cells) {
+        const dx = x - a - Math.round(x - a),
+          dy = y - b - Math.round(y - b),
+          d = Math.hypot(dx, dy);
+        if (d < first) {
+          second = first;
+          first = d;
+        } else if (d < second) second = d;
+      }
+      rims[k] = (second - first) * CELL_COLUMNS + 0.16 * ragged(u, v);
+      growth[k] = stage(u, v) + 0.6 * turret(u, v);
+    }
+  const data = new Uint8Array(4 * total);
+  [streets, rims, growth].map(rank).forEach((channel, c) => {
+    for (let k = 0; k < total; k++) data[4 * k + c] = channel[k];
+  });
+  return data;
+}
+
+const float = (x) => x.toFixed(5);
+const bendGLSL = BENDS.map(
+  ([much, a, b, c, d]) =>
+    ` q+=${float(much)}*sin(km.yx*vec2(${float(a)},${float(b)})+km*vec2(${float(c)},${float(d)}));`,
+).join('\n');
+// patternAt: x raises the cloud threshold where it is positive, in metres of the field. y divides the height of the tops.
+export const patternGLSL = `
+uniform sampler2D patternMap;
+uniform vec4 pattern,patternFrame; // weights. Then the axis of the streets, the fill, and the highest top as a share of the layer
+vec2 patternAt(vec2 p,float lod){
+ vec2 km=p*.001,q=km;
+${bendGLSL}
+ q=vec2(dot(q,patternFrame.xy),dot(q,vec2(-patternFrame.y,patternFrame.x)))/${SPAN_KM}.;
+ vec3 t=textureLod(patternMap,q,lod).rgb;
+ return vec2(${METRES_PER_RANK}.*(${CONTRAST}*dot(t.rg-.5,pattern.xy)+patternFrame.z),1.+pattern.z*(1.-t.b)+pattern.w);
+}
+// The threshold at a height, h from 0 at the base to 1 at the top of the layer.
+float patternCut(float cut,vec2 form,float h){return cut-form.x+${CLOSING}.*smoothstep(.9,1.04,form.y*h);}
+`;
+
+export function createPatterns() {
+  const data = makePatterns(SIDE);
+  const map = new DataTexture(data, SIDE, SIDE);
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = LinearMipmapLinearFilter;
+  map.magFilter = LinearFilter;
+  map.needsUpdate = true;
+  const weights = new Vector4(),
+    frame = new Vector4(1, 0, 0, 1);
+  const now = [...PATTERNS.scattered.weights];
+  const uniforms = {patternMap: {value: map}, pattern: {value: weights}, patternFrame: {value: frame}};
+  const texel = (x, y, c) => data[4 * ((((y % SIDE) + SIDE) % SIDE) * SIDE + (((x % SIDE) + SIDE) % SIDE)) + c] / 255;
+  function read(u, v, c) {
+    const x = u * SIDE - 0.5,
+      y = v * SIDE - 0.5,
+      i = Math.floor(x),
+      j = Math.floor(y);
+    const row = (k) => MathUtils.lerp(texel(i, k, c), texel(i + 1, k, c), x - i);
+    return MathUtils.lerp(row(j), row(j + 1), y - j);
+  }
+  function wanted(weather) {
+    const out = [0, 0, 0, 0, 0];
+    for (const [state, share] of Object.entries(weather))
+      PATTERNS[BY_WEATHER[state]].weights.forEach((w, i) => (out[i] += share * w));
+    return out;
+  }
+  function publish() {
+    weights.set(now[0], now[1], now[2], now[3]);
+    frame.z = now[4];
+    frame.w = 1 / (1 + now[3]);
+  }
+  publish();
+  return {
+    uniforms,
+    name: 'auto', // or a key of PATTERNS
+    // The streets lie along the wind of the start. Later the axis stays: turning it would swing the distant ones around.
+    align(degrees) {
+      const a = MathUtils.degToRad(degrees);
+      frame.x = Math.cos(a);
+      frame.y = Math.sin(a);
+    },
+    // weather: share of each state now.
+    update(weather, dt, instant) {
+      const target = this.name === 'auto' ? wanted(weather) : PATTERNS[this.name].weights;
+      for (let i = 0; i < now.length; i++) now[i] = instant ? target[i] : MathUtils.damp(now[i], target[i], RESPONSE, dt);
+      publish();
+    },
+    // patternAt and patternCut for the aircraft: metres in the frame that drifts with the clouds, h of the layer.
+    cutAt(cut, x, z, h, out) {
+      const kx = x * 0.001,
+        kz = z * 0.001;
+      let a = kx,
+        b = kz;
+      for (const [much, s, t, u, v] of BENDS) {
+        a += much * Math.sin(kz * s + kx * u);
+        b += much * Math.sin(kx * t + kz * v);
+      }
+      const u = (a * frame.x + b * frame.y) / SPAN_KM,
+        v = (b * frame.x - a * frame.y) / SPAN_KM;
+      const shift = CONTRAST * ((read(u, v, 0) - 0.5) * weights.x + (read(u, v, 1) - 0.5) * weights.y) + frame.z;
+      out.top = 1 + weights.z * (1 - read(u, v, 2)) + weights.w;
+      out.cut = cut - METRES_PER_RANK * shift + CLOSING * MathUtils.smoothstep(out.top * h, 0.9, 1.04);
+      return out;
+    },
+    dispose: () => map.dispose(),
+  };
+}
+
+// The near march (cumulus-march.js, light.js) with the threshold and the tops of each place.
+export function layOut(source) {
+  const patch = (a, b) => {
+    if (!source.includes(a)) throw Error('Missing pattern hook: ' + a);
+    source = source.replaceAll(a, b);
+  };
+  patch('-720.-cut', '-720.-cutHere');
+  patch('abs(cut)', 'abs(cutHere)');
+  patch('vec3(p.xz/span+.5,h)', 'vec3(p.xz/span+.5,min(1.,h*topHere))');
+  // End the ray at the highest top. Thin decks need every sample.
+  patch('uCloudBottom+uCloudThickness-eye.y', 'uCloudBottom+uCloudThickness*patternFrame.w-eye.y');
+  // Flattened towers bring the next surface closer than the field says. So do the steps through them and their folds.
+  patch('(-raw-51.)*.85', '(-raw-51.)*.85/topHere');
+  patch('float localStep=clamp(7.+at*.015,7.,98.);', 'float localStep=clamp(7.+at*.015,7.,98.)/length(dir*vec3(1.,topHere,1.));');
+  patch('lookup(p+warp*freq)', 'lookup(p+warp*freq*vec3(1.,1./topHere,1.))');
+  patch('(p.y-uCloudBottom)/uCloudThickness),0.)', 'min(1.,topHere*(p.y-uCloudBottom)/uCloudThickness)),0.)');
+  // Once a step: the second look, a few metres away, keeps the form of the first.
+  patch(
+    'vec4 c=lookup(p);',
+    `vec2 form=patternAt(p.xz,0.);
+  topHere=form.y;
+  cutHere=patternCut(cut,form,(p.y-uCloudBottom)/uCloudThickness);
+  vec4 c=lookup(p);`,
+  );
+  patch('vec4 lookup(vec3 p){', patternGLSL + 'float cutHere=0.,topHere=1.;\nvec4 lookup(vec3 p){');
+  return source;
+}

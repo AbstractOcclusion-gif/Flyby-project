@@ -61,6 +61,7 @@ export function createStartScreen($, {place, ground, fly, pause, close}) {
     pick(flown());
     for (const list of screen.querySelectorAll('[data-way]')) {
       const {way} = list.dataset;
+      list.hidden = !stopsOf[way]().length;
       list.querySelector('div').replaceChildren(
         ...stopsOf[way]().map((stop) =>
           Object.assign(document.createElement('button'), {textContent: stop.textContent, onclick: () => go(way, stop)}),

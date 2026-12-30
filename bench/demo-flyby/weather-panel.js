@@ -41,7 +41,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     fogTab: 'fogPanel',
     fxTab: 'fx',
   };
-  bindGlow($,volume);
+  if (volume.uniforms.cityGlow) bindGlow($,volume);
   const clock = bindClock({day: system.day, volume, view, rays});
   for (const name in tabs)
     $(name).onclick = () => {

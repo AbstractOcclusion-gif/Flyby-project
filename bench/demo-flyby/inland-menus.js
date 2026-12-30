@@ -2,6 +2,10 @@
 // port or its road (marked data-coast), and name this place's own starts.
 export function inlandMenus($, place) {
   document.body.classList.add('inland');
+  if (place.open) {
+    document.body.classList.add('open');
+    $('oceanTab').removeAttribute('data-coast');
+  }
   document.title = 'Flyby 17 · ' + place.name;
   document.querySelector('#splash span').textContent = 'Loading ' + place.name + '…';
   $('walkStart').textContent = 'Walk ' + place.name;

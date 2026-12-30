@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "node scripts/build-flyby.mjs",
-    "site": "vite build && PLACE=lacabarede vite build && PLACE=babeau vite build && node scripts/places-menu.mjs",
+    "site": "vite build && PLACE=lacabarede vite build && PLACE=babeau vite build && PLACE=ocean vite build && node scripts/places-menu.mjs",
     "test": "node --test tests/demo-flyby/*.test.js",
     "test:lacabarede": "PLACE=lacabarede node --import ./tests/place-hook.mjs --test tests/places/*.test.js",
     "test:babeau": "PLACE=babeau node --import ./tests/place-hook.mjs --test tests/places/*.test.js"

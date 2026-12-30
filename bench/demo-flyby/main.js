@@ -36,6 +36,9 @@ import {descent} from './crash/vehicle.js';
 import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
+import {createOpenSky} from './open-sky.js';
+import {SEA_RADIUS} from './open-sea.js';
+import {bindPatterns} from './pattern-panel.js';
 import {makePowerStick, soften} from './twin.js';
 import {createTouchControls} from '../kit/touch-controls.js';
 import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
@@ -86,30 +89,37 @@ async function start() {
   const canvas = renderer.domElement;
   document.body.prepend(canvas);
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(exteriorFov, innerWidth / innerHeight, 0.65, 22000);
+    camera = new T.PerspectiveCamera(exteriorFov, innerWidth / innerHeight, 0.65, place.open ? SEA_RADIUS : 22000);
   const lifetime = new AbortController(),
     {signal} = lifetime;
   onLeave(() => lifetime.abort());
-  const [aircraft, colours, volume, networks, detail, oak, cover, relief, district] = await Promise.all([
+  const land = place.open
+    ? []
+    : [
+        loadColours(
+          new URL('./assets/colours.bin', import.meta.url),
+          new URL('./assets/harbour.webp', import.meta.url).href,
+        ),
+        loadNetworks(site),
+        loadGroundDetail(),
+        loadEzTree(),
+        loadCover(),
+        loadRelief(),
+        loadDistrict(),
+      ];
+  const [aircraft, volume, colours, networks, detail, oak, cover, relief, district] = await Promise.all([
     loadAircraft(signal, renderer),
-    loadColours(
-      new URL('./assets/colours.bin', import.meta.url),
-      new URL('./assets/harbour.webp', import.meta.url).href,
-    ),
     loadCumulus({fieldUrl: new URL('./assets/ranks.gz', import.meta.url), signal}),
-    loadNetworks(site),
-    loadGroundDetail(),
-    loadEzTree(),
-    loadCover(),
-    loadRelief(),
-    loadDistrict(),
+    ...land,
   ]);
-  detail.district = colours.district = district;
-  detail.cover = cover;
-  detail.relief = relief;
+  if (detail) {
+    detail.district = colours.district = district;
+    detail.cover = cover;
+    detail.relief = relief;
+  }
   const budget = flightBudget();
   volume.budget = budget;
-  colours.architecture = {enabled: true, budget};
+  if (colours) colours.architecture = {enabled: true, budget};
   const foreground = new T.Scene();
   const {rig, prop} = aircraft;
   const cabinCamera = new T.PerspectiveCamera(cockpitFov, 1, 0.04, 45);
@@ -141,6 +151,8 @@ async function start() {
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
+  const openSky = place.open ? createOpenSky(volume, view, weather.windHeading) : null;
+  if (openSky) bindPatterns($, openSky.patterns);
   const scenery = await createScenery(
     scene,
     view,
@@ -594,7 +606,7 @@ async function start() {
     rays.reset();
   }
   $('saveSupports').onclick = scenery.saveSupports;
-  const inspectionHeight = bindLandscape(
+  const inspectionHeight = !place.open && bindLandscape(
     $,
     detail,
     scenery,
@@ -1325,7 +1337,7 @@ async function start() {
     }
     const localFlash = shower.lightning(weatherStep, camera.position, audio);
     view.update(animation);
-    nightSky.show();
+    nightSky.show(openSky?.stars);
     shower.precipitate(animation, camera.position, system.day);
     for (const mesh of nearWeather)
       if (mesh.visible) {
@@ -1410,6 +1422,7 @@ async function start() {
     hemi.intensity += localFlash * 0.8;
     const visibleSun = solarBeam * (1 - 0.94 * shade);
     lab.begin();
+    openSky?.update(w, animation, !running && !watching, camera, system.day.sunDir.y);
     const image = rays.draw(
       scene,
       camera,
@@ -1482,6 +1495,7 @@ async function start() {
     view.sky.cloudUniforms.uCloudMapScale.value,
   );
   air.shower = shower.field.cell;
+  air.patterns = openSky?.patterns;
   const audio = bindAudio(
     {camera, prop, sim, air, weather: shower.local, scenery, view},
     () => !!drive || loadingDrive || running || watching,
@@ -1552,6 +1566,7 @@ async function start() {
     contactShadow.dispose();
     crash.dispose();
     aircraft.dispose();
+    openSky?.dispose();
     lab.stop();
     banks.dispose();
     rays.dispose();

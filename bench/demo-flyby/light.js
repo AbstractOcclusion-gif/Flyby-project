@@ -1,5 +1,6 @@
 import {place} from './place.js';
 import * as T from 'three';
+import {patternGLSL} from './cloud-patterns.js';
 import {createVolumetricLight} from '../../src/lighting/volumetric.js';
 
 export async function makeCover(volume, signal) {
@@ -67,19 +68,22 @@ export function sunlight(renderer, view, volume, mapCover, streets) {
   const sky = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
   const size = new T.Vector2();
   const cover = {
-    uniforms: {shadeGrid, cut, flightLight, amount, shift},
+    uniforms: {shadeGrid, cut, flightLight, amount, shift, ...volume.patterns?.uniforms},
     read: 'throughCloud(worldPosition)',
     glsl: `
  uniform highp sampler3D shadeGrid;
  uniform vec2 shift;
  uniform float cut, amount;
  uniform vec4 flightLight;
+ ${volume.patterns ? patternGLSL : ''}
  float throughCloud(vec3 p){
    if(p.y>2824.||amount<=0.)return 1.;
    vec2 xz=p.xz-shift;
    if(p.y<${place.cloudBase}.)xz+=uVolumeSunDirection.xz*((${place.cloudBase}.-p.y)/max(.08,uVolumeSunDirection.y));
-   vec4 rank=textureLod(shadeGrid,vec3(xz/8960.+.5,(p.y-${place.cloudBase}.)/2304.),0.);
-   float path=dot(rank.rgb,flightLight.xyz)*1030.-720.-cut;
+   float h=(p.y-${place.cloudBase}.)/2304.;
+   ${volume.patterns ? 'h=max(0.,h);vec2 form=patternAt(xz,0.);float cutHere=patternCut(cut,form,h);h=min(1.,h*form.y);' : 'float cutHere=cut;'}
+   vec4 rank=textureLod(shadeGrid,vec3(xz/8960.+.5,h),0.);
+   float path=dot(rank.rgb,flightLight.xyz)*1030.-720.-cutHere;
    return 1.-.98*smoothstep(-26.,52.,path);
  }`,
   };

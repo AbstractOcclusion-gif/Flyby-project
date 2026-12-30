@@ -55,10 +55,10 @@ function validateOrThrow(gridResolution, holeHalfCells) {
 }
 
 // Level count so the outermost level's half-extent (M/2 * cell * 2^L) reaches the horizon radius, clamped like Unity.
-export function resolveLevelCount(gridResolution, finestCellMeters, outerRadiusMeters) {
+export function resolveLevelCount(gridResolution, finestCellMeters, outerRadiusMeters, maxLevels = MAX_LEVELS) {
   const finestHalfExtent = (gridResolution / 2) * finestCellMeters;
   const levels = Math.ceil(Math.log2(Math.max(outerRadiusMeters, finestHalfExtent) / finestHalfExtent)) + 1;
-  return THREE.MathUtils.clamp(levels, MIN_LEVELS, MAX_LEVELS);
+  return THREE.MathUtils.clamp(levels, MIN_LEVELS, maxLevels);
 }
 
 export class OceanClipmap {
@@ -69,7 +69,7 @@ export class OceanClipmap {
     this.finestCellMeters = s.finestCellMeters; this.outerRadiusMeters = s.outerRadiusMeters;
     this.scene = scene; this.material = material;
     this.holeHalfCells = Math.max(1, this.gridResolution / 4 - HOLE_MARGIN_CELLS);
-    this.levelCount = resolveLevelCount(this.gridResolution, this.finestCellMeters, this.outerRadiusMeters);
+    this.levelCount = resolveLevelCount(this.gridResolution, this.finestCellMeters, this.outerRadiusMeters, s.maxLevels);
     this.annulus = buildAnnulusTemplate(this.gridResolution, this.holeHalfCells);
     this.fullGrid = buildAnnulusTemplate(this.gridResolution, 0);   // innermost level: no finer level / patch fills its hole
     const morphBandCells = Math.max(1, Math.round((this.gridResolution / 4) * MORPH_BAND_FRACTION));

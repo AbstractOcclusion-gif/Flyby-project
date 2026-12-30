@@ -127,10 +127,11 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
         updateFlightLight(day, volume);
       }
     },
-    show() {
+    // height: 0 to 1, how far the stars come out by day for one who flies above the air.
+    show(height = 0) {
       moonBeam.value = active() ? (1 - sky.sun.dot(sky.moon)) * 0.5 : 1;
       if (active()) view.uniforms.uMoonRadius.value = sky.radius;
-      field.update(active(), figure.value, lines.checked, glow.checked, look, day, sky);
+      field.update(active(), figure.value, lines.checked, glow.checked, look, day, sky, height);
     },
     look(camera) {
       camera.position.set(260, 42, 515);

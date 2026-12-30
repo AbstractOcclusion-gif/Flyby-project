@@ -10,6 +10,7 @@ import {attachShower} from './shower-shader.js';
 import {createPrecipitation} from '../../src/weather/three/precipitation.js';
 
 const $ = (id) => document.getElementById(id);
+const DRY = [place.cloudBase + 300, place.cloudBase + 1300]; // m, between which rain thins out inside a cloud
 export function createHarbourWeather(foreground, lightningId='strikes') {
   const anchor = sites.find((s) => s.code === '01');
   const field = createShower(anchor);
@@ -151,8 +152,10 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       // remembers wet air for 90 s, even after pausing or switching to Before.
       local.wet = effects.value.z ? moisture(field.cell, field.time, p.x, p.z) : 0;
       local.showerRain = local.rain * (1 - weather.snow);
-      local.rain = Math.max(weather.rain, local.showerRain);
-      local.snow = weather.snow;
+      // Over open sea one can climb out of the weather.
+      const under = place.open ? 1 - MathUtils.smoothstep(p.y, ...DRY) : 1;
+      local.rain = Math.max(weather.rain * under, local.showerRain);
+      local.snow = weather.snow * under;
       local.gust = effects.value.w
         ? track.gust *
           windFront(field.cell, p.x, p.z, field.time, effects.value.w) *

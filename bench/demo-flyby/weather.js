@@ -87,7 +87,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal, loca
     );
   const shadows = await makeCover(volume, signal);
   attachSky(volume);
-  await attachCityGlow(volume);
+  if (!place.open) await attachCityGlow(volume);
   localWeather?.attachDrops(drops);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.getElementById('strikes').checked = !reduced;

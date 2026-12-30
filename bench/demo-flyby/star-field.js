@@ -40,14 +40,14 @@ export function decodeSky(buffer) {
 const vertex = `
 uniform mat3 toLocal;
 uniform vec3 moon;
-uniform float disc,brightness,scale,guideLight;
+uniform float disc,brightness,scale,guideLight,above;
 attribute vec4 photo;
 varying vec3 tint;
 void main(){
  vec3 ray=toLocal*position;
  vec4 q=projectionMatrix*vec4(mat3(viewMatrix)*ray,1.);
  gl_Position=q.xyww;
- float transmission=smoothstep(.02,.27,ray.y);
+ float transmission=mix(smoothstep(.02,.27,ray.y),1.,above); // no air to look through from above it
  if(dot(ray,moon)>cos(disc))transmission=0.;
  #ifdef GUIDE
  tint=vec3(.055,.185,.38)*transmission*guideLight;
@@ -83,6 +83,7 @@ export async function starField(scene, view) {
     brightness: gain,
     guideLight: {value: 0},
     scale: {value: 1},
+    above: {value: 0},
   };
   Object.assign(dome.uniforms, {
     useAtlas: enabled,
@@ -157,11 +158,12 @@ export async function starField(scene, view) {
         ? out.set(0, 0, 1).applyMatrix3(axes)
         : out.copy(ranges.get(id).target).applyMatrix3(axes);
     },
-    update(on, figure, showLines, showGalaxy, look, day, sky) {
+    update(on, figure, showLines, showGalaxy, look, day, sky, height = 0) {
+      uniforms.above.value = height;
       enabled.value = on;
       const dark = 1 - T.MathUtils.smoothstep(day.sunDir.y, -0.21, -0.055);
       const moonlight = sky && sky.moon.y > 0 ? (1 - Math.cos(2 * Math.PI * sky.phase)) * 0.5 : 0;
-      const exposure = dark * (1 - 0.42 * moonlight);
+      const exposure = Math.max(dark * (1 - 0.42 * moonlight), height);
       gain.value = exposure * look.starGain;
       uniforms.guideLight.value = exposure * look.lineGain;
       uniforms.scale.value = look.starSize * Math.max(0.82, Math.min(1.6, innerHeight / 720));

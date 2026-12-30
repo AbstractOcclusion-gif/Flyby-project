@@ -11,6 +11,7 @@ export const place = {
   // The sea, and all that was authored for this port: boats, quays, cliffs,
   // towers, landing pads, the runway, the drive and the façades counted on photos.
   coast: true,
+  // open: true, in a place with no land at all (places/ocean).
   observer: {latitude: 42.526, longitude: 3.085}, // degrees, for the sky
   cloudBase: 520, // m above the sea
   floor: 0, // m, lowest ground the mist lies on. All its heights are counted from here
