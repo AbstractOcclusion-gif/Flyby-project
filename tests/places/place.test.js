@@ -410,3 +410,42 @@ test('road bridges let their stream through, and no pier or arch blocks more tha
   }
   if (place.id === 'babeau') assert.ok(open > 20, String(open));
 });
+
+test('birds live over this place: never in the ground, at the speed and the turn of their kind', async () => {
+  const {createBirds, decodeBirds} = await import('../../bench/demo-flyby/birds.js');
+  const data = decodeBirds(Uint8Array.from(gunzipSync(readFileSync(new URL('../../assets/birds.gz', folder)))).buffer);
+  const {records} = decodeDistrict(read('district.gz'), bytes('facts.bin')),
+    lots = new Int16Array(bytes('buildings.bin')),
+    houses = records.map((_, i) => [lots[8 * i] / 4, lots[8 * i + 1] / 4]);
+  const buildings = {near: (x, z) => houses.filter(([a, b]) => Math.hypot(a - x, b - z) < 30)};
+  const sun = {value: new Vector3(0, 1, 0)};
+  const birds = createBirds({scene: new Scene(), data, world, height: world.heightAt, buildings, sun, shared: {}, lighting: ''});
+  const seen = new Set();
+  const camera = new PerspectiveCamera();
+  for (const {x, z} of Object.values(place.walks)) {
+    camera.position.set(x, world.heightAt(x, z) + 1.7, z);
+    birds.update(camera, 0, true);
+    for (let step = 0; step < 90; step++) {
+      const before = birds.flocks.map(({mesh, place: at}) => [mesh.geometry.instanceCount, at.array.slice()]);
+      birds.update(camera, 1 / 30, true);
+      birds.flocks.forEach(({key, mesh, place: at, spec, pose}, f) => {
+        const n = mesh.geometry.instanceCount;
+        if (n) seen.add(key);
+        for (let k = 0; k < 4 * n; k++) assert.ok(Number.isFinite(at.array[k]) && Number.isFinite(pose.array[k]));
+        for (let k = 0; k < n; k++) assert.ok(Math.abs(pose.array[4 * k + 1]) < 0.75, `${key} climbs at ${pose.array[4 * k + 1]} rad`);
+        for (let k = 0; k < n; k++) {
+          const [bx, by, bz] = at.array.subarray(4 * k, 4 * k + 3);
+          assert.ok(by > world.heightAt(bx, bz) + 0.3, `${key} in the ground at ${bx}, ${bz}`);
+          if (!step || before[f][0] !== n) continue;
+          const speed = 30 * Math.hypot(bx - before[f][1][4 * k], bz - before[f][1][4 * k + 2]);
+          assert.ok(speed < 2 * spec.speed && speed > 0.3 * spec.speed, `${key} at ${speed} m/s`);
+        }
+      });
+    }
+  }
+  assert.ok(seen.size >= 3, [...seen].join());
+  sun.value.y = -1;
+  birds.update(camera, 1 / 30, true);
+  assert.equal(birds.group.visible, false);
+  birds.dispose();
+});

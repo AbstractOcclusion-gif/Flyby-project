@@ -311,6 +311,7 @@ export async function createScenery(
     seabed: terrain.seabed,
     utilityOptions: terrain.utilityOptions,
     gardenOptions: terrain.gardenOptions,
+    lifeOptions: terrain.lifeOptions,
     surfControls: {
       beachWash: material.uniforms.beachWash,
       brightSurf: material.uniforms.brightSurf,
