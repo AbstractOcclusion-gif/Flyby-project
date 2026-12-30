@@ -333,9 +333,6 @@ test('a site levels its ground, digs its pool, and its brook joins the streams',
   const a = (30 * Math.PI) / 180;
   assert.equal(slope.heightAt(40 - 6.7 * Math.cos(a), 60 + 6.7 * Math.sin(a)), 308);
   assert.ok(slope.hidden(3, 3) && !slope.hidden(20, 0) && slope.cleared(1, 1) && !slope.cleared(6, 0));
-  const cover = {hedges: new Map()};
-  site.plant(cover);
-  assert.equal([...cover.hedges.values()].flat().length, 2 * 11);
 
   const table = [[0, 0, 0], [1, 1, 0]],
     bytes = new Uint8Array(2048 * 2048 * 6).buffer,
@@ -354,7 +351,14 @@ test('hedges, walls and gates stay off the roads and stand on the ground', {skip
   const drawn = createEnclosures({scene: new Scene(), data, world, height: world.heightAt, shared: {}, lighting: ''});
   const village = [...drawn.chunks.values()].sort((a, b) => b.gates.length - a.gates.length)[0];
   drawn.build(village);
-  assert.deepEqual(Object.keys(village.meshes), ['hedges', 'walls', 'fences']);
+  assert.deepEqual(Object.keys(village.meshes), ['walls', 'fences']);
+  // The hedges are rows of bushes no higher than a man, off the roads.
+  const bushes = [...drawn.chunks.values()].slice(0, 40).flatMap((chunk) => (chunk.meshes || drawn.build(chunk), chunk.bushes));
+  assert.ok(bushes.length > 300, String(bushes.length));
+  for (const {x, y, z, h, r} of bushes) {
+    assert.ok(h > 0.55 && h < 2.2 && r < 0.8 && Math.abs(y - world.heightAt(x, z)) < 0.3, `${h} x ${r}`);
+    assert.ok(world.roadGap(x, z) > -1.5);
+  }
   for (const {geometry} of Object.values(village.meshes)) {
     const {position} = geometry.attributes;
     for (let i = 0; i < position.count; i++) {

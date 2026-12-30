@@ -106,7 +106,6 @@ async function start() {
   ]);
   detail.district = colours.district = district;
   detail.cover = cover;
-  site?.plant(cover);
   detail.relief = relief;
   const budget = flightBudget();
   volume.budget = budget;

@@ -1,15 +1,13 @@
 import {MathUtils} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {engrave} from './segment-field.js';
-import {keyFor, TILE} from './cover.js';
 import {place} from './place.js';
 
 // A property laid out by hand on the surveyed ground: models, a pool, a brook,
 // hedges and fences. scripts/bake-site.py packs it into one private file, named
 // by place.site, which only the development server and the private offline build
 // can read. Everywhere else the survey stays as it is.
-const HEDGE_STEP = 1.2, // m between two hedge plants
-  FLOOR = 0.3, // m of dug ground hidden under a pool's floor
+const FLOOR = 0.3, // m of dug ground hidden under a pool's floor
   SHELF = {margin: 0.4, blend: 4}, // m of level ground around a pool's coping, then back to the slope
   PEN = {trees: 1, weeds: 0.4}, // m kept clear around the ground of an animal
   DUG = 2.2; // m from the pool's rim inward where the ground is dug, wider than a cell's diagonal
@@ -52,20 +50,6 @@ export function createSite(layout) {
     // Before the road and river textures exist.
     paint(rivers) {
       for (const {points, half} of layout.streams) engrave(rivers.bytes, rivers.table, points, [half, 1, 0]);
-    },
-    plant(cover) {
-      for (const run of layout.hedges)
-        for (let i = 1; i < run.length; i++) {
-          const [[ax, az], [bx, bz]] = [run[i - 1], run[i]],
-            steps = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / HEDGE_STEP));
-          for (let k = i > 1 ? 1 : 0; k <= steps; k++) {
-            const x = MathUtils.lerp(ax, bx, k / steps),
-              z = MathUtils.lerp(az, bz, k / steps),
-              key = keyFor(Math.floor(x / TILE), Math.floor(z / TILE));
-            if (!cover.hedges.has(key)) cover.hedges.set(key, []);
-            cover.hedges.get(key).push(x, z);
-          }
-        }
     },
     // pads: [{x, z, yaw, w, d, id, pad}] of the models that stand on level ground.
     shape(world, pads) {

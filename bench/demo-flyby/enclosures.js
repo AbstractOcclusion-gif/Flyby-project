@@ -2,13 +2,14 @@ import * as T from 'three';
 import {loadPacked} from './coast.js';
 import {buildFence, buildGate, fenceMaterial, fenceSink, gateLeaves} from './garden-fences.js';
 import {buildPillars, buildWall, pillarWidth, wallHalf, wallMaterial} from './garden-walls.js';
-import {createTufts, growHedge, hedgeMaterial, loadHedgeSkins} from './garden-hedges.js';
+import {createBushes, growHedge, HEDGE_REACH, loadHedgeSkins} from './garden-hedges.js';
 
 // What encloses the gardens and the fields: hedges, walls, fences and gates of
 // scripts/bake-flyby-boundaries.py. The square is cut in chunks. Each is built
 // when the camera first comes near it, one a frame, on the ground as it is drawn.
 const CHUNK = 400, // m
-  RANGE = {hedges: 1100, walls: 800, fences: 240}, // m from a chunk's bounds
+  RANGE = {walls: 800, fences: 240}, // m from a chunk's bounds
+  LAID = {hedge: 2, laid: true}, // the hedges of a hand-made site
   CLEAR = 0.25, // m kept from a carriageway or a house
   SHORE = 1.5, // m of altitude: under it are beaches and quays
   OWN = 6, // m around a hand-made site, which has its own hedges and fences
@@ -80,23 +81,21 @@ function createLine(fine, seed) {
 }
 
 const sinks = () => ({
-  hedges: {position: [], normal: [], uv: [], tint: [], depth: [], index: [], sections: []},
   walls: {position: [], normal: [], uv: [], paint: [], skin: [], index: []},
   fences: fenceSink(),
 });
-const WIDTH = {position: 3, normal: 3, uv: 2, tint: 3, depth: 1, paint: 3};
+const WIDTH = {position: 3, normal: 3, uv: 2, paint: 3};
 const widthOf = (part, name) => WIDTH[name] ?? (part === 'walls' ? 3 : 4);
 
 export function createEnclosures({scene, data, world, height, site, shared, lighting}) {
   const materials = {
-    hedges: hedgeMaterial(data.skins, shared, lighting),
     walls: wallMaterial(shared, lighting),
     fences: fenceMaterial(shared, lighting),
   };
   const group = new T.Group();
   group.name = 'Enclosures';
   scene.add(group);
-  const tufts = createTufts(scene, data.skins, shared, lighting);
+  const hedges = createBushes(scene, data.skins, shared, lighting);
   const own = site && new T.Box2().setFromPoints([...site.fences, ...site.hedges].flat().map(([x, z]) => new T.Vector2(x, z))).expandByScalar(OWN),
     spot = new T.Vector2();
   const free = (x, z) =>
@@ -106,10 +105,11 @@ export function createEnclosures({scene, data, world, height, site, shared, ligh
   const chunkAt = ({x, z}) => {
     const [i, j] = [Math.floor(x / CHUNK), Math.floor(z / CHUNK)],
       key = `${i}/${j}`;
-    if (!chunks.has(key)) chunks.set(key, {x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK, runs: [], gates: [], sections: [], meshes: null});
+    if (!chunks.has(key)) chunks.set(key, {x: (i + 0.5) * CHUNK, z: (j + 0.5) * CHUNK, runs: [], gates: [], bushes: [], meshes: null});
     return chunks.get(key);
   };
-  for (const run of data.runs) chunkAt(run.points[run.points.length >> 1]).runs.push(run);
+  const laid = (site?.hedges ?? []).map((points) => ({style: LAID, points: points.map(([x, z]) => ({x, z}))}));
+  for (const run of [...data.runs, ...laid]) chunkAt(run.points[run.points.length >> 1]).runs.push(run);
   for (const gate of data.gates) chunkAt(gate.a).gates.push(gate);
   const gateFree = ({a, b}) => free(a.x, a.z) && free(b.x, b.z);
   // Between the pillars, where the leaves hang.
@@ -122,18 +122,17 @@ export function createEnclosures({scene, data, world, height, site, shared, ligh
   function build(chunk) {
     const into = sinks();
     for (const {style, points} of chunk.runs)
-      for (const line of clearLines(points, free)) {
+      for (const line of clearLines(points, style.laid ? () => true : free)) {
         if (style.base) buildWall(line, style, height, into.walls);
         if (style.panel) buildFence(line, style, height, into.fences);
-        if (style.hedge) growHedge(line, style, height, into.hedges, style.base ? wallHalf(style.base) : style.panel ? 0 : null);
+        if (style.hedge) growHedge(line, style, height, chunk.bushes, style.base ? wallHalf(style.base) : style.panel ? 0 : null);
       }
     for (const gate of chunk.gates.filter(gateFree)) {
       buildPillars(gate, height, into.walls);
       buildGate(opening(gate), height, into.fences);
     }
-    chunk.sections = into.hedges.sections;
     chunk.meshes = {};
-    for (const [part, {index, sections, ...attributes}] of Object.entries(into)) {
+    for (const [part, {index, ...attributes}] of Object.entries(into)) {
       if (!index.length) continue;
       const geometry = new T.BufferGeometry();
       for (const [name, values] of Object.entries(attributes))
@@ -175,36 +174,37 @@ export function createEnclosures({scene, data, world, height, site, shared, ligh
   let version = 0;
   return {
     group,
-    tufts,
+    hedges,
     build,
     chunks,
     solids,
     update(camera, on, eco) {
       const p = camera.position;
-      group.visible = tufts.mesh.visible = on;
+      group.visible = hedges.group.visible = on;
       if (!on) return;
       let nearest = null;
       const close = [];
       for (const chunk of chunks.values()) {
         const away = Math.hypot(Math.max(0, Math.abs(p.x - chunk.x) - CHUNK / 2), Math.max(0, Math.abs(p.z - chunk.z) - CHUNK / 2));
         if (!chunk.meshes) {
-          if (away < RANGE.hedges && (!nearest || away < nearest.away)) nearest = {away, chunk};
+          if (away < RANGE.walls && (!nearest || away < nearest.away)) nearest = {away, chunk};
           continue;
         }
         for (const [part, mesh] of Object.entries(chunk.meshes)) mesh.visible = away < RANGE[part];
-        if (away < RANGE.fences) close.push(chunk);
+        if (away < HEDGE_REACH) close.push([away, chunk]);
       }
       if (nearest) {
         build(nearest.chunk);
         version++;
       }
-      tufts.update(camera, close, version, eco);
+      close.sort((a, b) => a[0] - b[0]);
+      hedges.update(camera, close.map(([, chunk]) => chunk), version, eco);
     },
     dispose() {
       group.removeFromParent();
       for (const {geometry} of group.children) geometry.dispose();
       for (const material of Object.values(materials)) material.dispose();
-      tufts.dispose();
+      hedges.dispose();
       for (const skin of Object.values(data.skins)) skin.dispose();
     },
   };
