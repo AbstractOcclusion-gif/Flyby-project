@@ -6,11 +6,13 @@ import {float} from './road-surface.js';
 // Fronts read on street photos: each opening stands where it is on the real
 // wall, in metres. fronts.json holds the readings, with their photo and licence.
 // The wall below is left plain (role BLANK) and the openings are one static mesh.
+// A front with `panel` has a colour of its own: its house shares an outline with the next.
 export const BLANK = 9; // role of an edge, see frontage-plan.js
 const MATCH = {away: 1, turn: 0.97}; // m off the line that was read, cosine
 const FRONT = {
   near: 280, // m, the closest reach of the surveyed walls in village.js
   proud: 0.03, // m from the wall to a pane
+  render: 0.012, // m from the wall to the colour of a panel
   edge: 0.15, // m kept to the corner of a wall, and under its eaves
   least: 0.35, // m of height worth drawing
   surround: [0.17, 0.02], // m wide, m proud
@@ -21,7 +23,7 @@ const FRONT = {
 };
 const LANDING = {from: 0.5, wide: 0.35, deep: 1.1, rise: 0.17, tread: 0.28}; // m, a door from that high up gets steps
 const STONE = [0.55, 0.47, 0.34]; // linear
-const KIND = {window: 0, closed: 1, door: 2, gate: 3, stone: 4, leaf: 5};
+const KIND = {window: 0, closed: 1, door: 2, gate: 3, stone: 4, leaf: 5, render: 6};
 
 // The edges of a building that lie on a front, with the openings that fall on each.
 export function matchFronts({hull}, list = fronts) {
@@ -52,7 +54,7 @@ export function clearFronts(entry, paint, j) {
   for (const {edge, front} of entry.seen) {
     Object.assign(edge, {role: BLANK, bays: 1, door: 0});
     // One colour a building: that of the front with the most openings comes last.
-    if (front.paint) paint.set(front.paint, j + 4);
+    if (front.paint && !front.panel) paint.set(front.paint, j + 4);
   }
 }
 
@@ -126,7 +128,7 @@ void main(){
    base*=.5+.5*smoothstep(0.,.4,room-q.y);
   }
  }else if(kind<4.5)base*=.92+.16*fract(dot(floor(metric/vec2(.4,.3)),vec2(.37,.61)));
- else{
+ else if(kind<5.5){
   base*=1.-.4*line(metric.y,.075,.012);
   base*=1.+.12*(1.-inside(metric,vec2(.045),vec2(wide,high)-.045));
  }
@@ -166,6 +168,12 @@ function wallFrame({x, z, c, s}, sink) {
   return {face, box, at};
 }
 
+function buildPanel(edge, {from, to, paint}, height, eaves, {face, at}) {
+  const [a, b] = [from, to].map(([x, z]) => T.MathUtils.clamp((x - edge.x) * edge.c - (z - edge.z) * edge.s, -edge.span, edge.span)),
+    foot = Math.min(...[a, b].map((u) => at(u, 0, 0.5)).map(({x, z}) => height(x, z)));
+  face((a + b) / 2, Math.abs(b - a), foot - LANDING.from, eaves, FRONT.render, linear(paint), KIND.render);
+}
+
 function buildOpening({u, size: [w, low, high], kind, colour, shutters, surround, arch}, ground, eaves, {face, box}) {
   const y0 = ground + low,
     y1 = Math.min(ground + high, eaves - FRONT.edge),
@@ -202,12 +210,14 @@ export function createSeenFronts({scene, entries, height, shared, lighting}) {
   function build() {
     const sink = {position: [], normal: [], uv: [], paint: [], make: [], index: []};
     for (const entry of entries.filter(Boolean))
-      for (const {edge, openings} of entry.seen ?? [])
+      for (const {edge, front, openings} of entry.seen ?? []) {
+        if (front.panel) buildPanel(edge, front, height, entry.b.top, wallFrame(edge, sink));
         for (const opening of openings) {
           const frame = wallFrame(edge, sink),
             foot = frame.at(opening.u, 0, 0.5);
           if (buildOpening(opening, height(foot.x, foot.z), entry.b.top, frame)) drawn++;
         }
+      }
     const geometry = new T.BufferGeometry();
     for (const [name, width] of [['position', 3], ['normal', 3], ['uv', 2], ['paint', 3], ['make', 4]])
       geometry.setAttribute(name, new T.Float32BufferAttribute(sink[name], width));
