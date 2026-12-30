@@ -169,7 +169,7 @@ export function groundCover(world, buildings, roadAt, field, cell, ground) {
     const vine = tag >= VINE;
     if (!vine && !(tag & 7)) return;
     if (roadAt(x, z, road) && road.distance < road.half + ROAD_GAP) return;
-    if (buildings?.surface(x, z) || world.relief?.steep(x, z)) return;
+    if (buildings?.surface(x, z) || world.relief?.steep(x, z) || world.trodden?.(x, z)) return;
     const lush = patch(x, z);
     out.cover =
       (vine ? UNDER_VINES : Math.sqrt((tag & 7) / 7)) * (tag >= WOODS && !vine ? UNDER_TREES : 1) * (0.45 + 0.55 * lush);

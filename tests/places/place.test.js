@@ -449,3 +449,43 @@ test('birds live over this place: never in the ground, at the speed and the turn
   assert.equal(birds.group.visible, false);
   birds.dispose();
 });
+
+test('a herd stays on its ground, at its pace, and sleeps at night', async () => {
+  const {createHerd, decodeHerd} = await import('../../bench/demo-flyby/herd.js');
+  const {within} = await import('../../bench/demo-flyby/site.js');
+  const species = decodeHerd(Uint8Array.from(gunzipSync(readFileSync(new URL('../../assets/animals.gz', folder)))).buffer);
+  const {x, z} = Object.values(place.walks)[0],
+    area = {x, z, yaw: 25, long: 8, short: 4};
+  const groups = Object.keys(species).map((kind) => ({kind, count: 2, area, ...(kind === 'mallard' && {water: 3})}));
+  const sun = {value: new Vector3(0, 1, 0)};
+  const herd = createHerd({scene: new Scene(), data: {species}, groups, height: world.heightAt, sun, shared: {}, lighting: ''});
+  const camera = new PerspectiveCamera();
+  camera.position.set(x, world.heightAt(x, z) + 2, z);
+  const clips = new Set(),
+    start = herd.animals.map((a) => [a.x, a.z]),
+    dt = 1 / 20;
+  for (let step = 0; step < 2400; step++) {
+    const before = herd.animals.map((a) => [a.x, a.z]);
+    herd.update(camera, dt, true);
+    herd.animals.forEach((a, k) => {
+      clips.add(a.clip);
+      assert.ok(within(area, area.long, area.short, a.x, a.z) < 0, `${a.kind} left its ground`);
+      assert.ok(Math.hypot(a.x - before[k][0], a.z - before[k][1]) <= a.spec.speed * dt * 1.001, `${a.kind} runs`);
+    });
+  }
+  assert.deepEqual([...clips].sort(), ['eat', 'idle', 'walk']);
+  assert.ok(herd.animals.filter((a, k) => Math.hypot(a.x - start[k][0], a.z - start[k][1]) > 0.5).length > groups.length);
+  for (const {geometry, name} of herd.group.children.filter((m) => m.name)) {
+    const {motion} = geometry.attributes;
+    for (let k = 0; k < geometry.instanceCount; k++)
+      assert.ok(motion.getX(k) >= 0 && motion.getX(k) <= species[name].rows - 1 && Number.isFinite(motion.getW(k)));
+  }
+  sun.value.y = 0.1;
+  for (let step = 0; step < 600; step++) herd.update(camera, dt, true);
+  assert.ok(herd.animals.some((a) => a.kind === 'rooster' && a.clip === 'crow') || herd.animals.some((a) => a.old === 'crow'));
+  sun.value.y = -0.5;
+  herd.update(camera, dt, true);
+  assert.equal(herd.group.children.find((m) => m.name === 'chicken').visible, false);
+  assert.equal(herd.group.children.find((m) => m.name === 'goat').visible, true);
+  herd.dispose();
+});

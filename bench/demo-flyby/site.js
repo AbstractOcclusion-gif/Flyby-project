@@ -11,6 +11,7 @@ import {place} from './place.js';
 const HEDGE_STEP = 1.2, // m between two hedge plants
   FLOOR = 0.3, // m of dug ground hidden under a pool's floor
   SHELF = {margin: 0.4, blend: 4}, // m of level ground around a pool's coping, then back to the slope
+  PEN = {trees: 1, weeds: 0.4}, // m kept clear around the ground of an animal
   DUG = 2.2; // m from the pool's rim inward where the ground is dug, wider than a cell's diagonal
 
 export async function loadSite() {
@@ -36,6 +37,13 @@ export function within({x, z, yaw}, long, short, px, pz) {
     across = Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) - short;
   return Math.hypot(Math.max(0, along), Math.max(0, across)) || Math.max(along, across);
 }
+
+// The animals of a site, for createHerd: on their piece of ground, or on a pool.
+export const herdOf = (site) =>
+  (site?.farm?.herd ?? []).map(({pool, ...group}) => {
+    const p = site.pools[pool];
+    return p ? {...group, area: p, water: p.y + p.rim - p.below} : group;
+  });
 
 export function createSite(layout) {
   const near = (circles) => (x, z) => circles.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
@@ -89,7 +97,13 @@ export function createSite(layout) {
           ...pools.map((p) => within(p, p.long + p.wall + p.coping, p.short + p.wall + p.coping, x, z)),
         );
       world.hidden = near(layout.hide);
-      world.cleared = near(layout.clear);
+      const pens = (layout.farm?.herd ?? []).filter((g) => g.area),
+        clear = near(layout.clear),
+        kept = (groups, margin) => (x, z) => groups.some(({area: a}) => within(a, a.long, a.short, x, z) < margin),
+        treeless = kept(pens, PEN.trees);
+      world.cleared = (x, z) => clear(x, z) || treeless(x, z);
+      // Trodden bare, but for the paddocks where grass is left.
+      world.trodden = kept(pens.filter((g) => !g.grass), PEN.weeds);
       world.planted = layout.trees;
     },
   };

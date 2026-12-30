@@ -205,7 +205,7 @@ export function growTile(i, j, field, world, buildings, roadAt, cell, grassOnly)
   function add(kind, x, z, h) {
     const margin = kind === 'grass' ? 0.36 : 0.85;
     if (roadAt(x, z, road) && road.distance < road.half + margin) return;
-    if (buildings?.surface(x, z)) return;
+    if (buildings?.surface(x, z) || world.trodden?.(x, z)) return;
     if (kind === 'vines' && field.plantVariety) {
       // Preserve the measured row direction and gaps. Avoid the risers.
       if (world.relief?.steep(x, z)) return;

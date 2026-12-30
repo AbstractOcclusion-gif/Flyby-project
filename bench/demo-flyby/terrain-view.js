@@ -26,6 +26,8 @@ import {createBuildings} from './buildings.js';
 import {gradeStrip, createMarkings} from './airfield.js';
 import {createVillage} from './village.js';
 import {noGroundDetailGLSL} from './ground-detail.js';
+import {createHerd, loadHerd} from './herd.js';
+import {herdOf} from './site.js';
 import {cutGLSL} from './site-view.js';
 
 const RINGS = {levels: 8, cells: 64, cellSize: 6, snapCells: 4, normalDetail: 1, skySamples: 0};
@@ -235,7 +237,7 @@ function cullSeabed({meshes}, exposed) {
 
 export async function makeTerrain(scene, water, fog, networks, landing = false, colours, detail, oak, sunlight) {
   const loader = new T.TextureLoader();
-  const [world, region, bay, seabed, roofs, limits, flyers] = await Promise.all([
+  const [world, region, bay, seabed, roofs, limits, flyers, walkers] = await Promise.all([
     loadCoast(networks?.cuts),
     loader.loadAsync(new URL('./assets/region.webp', import.meta.url).href),
     loader.loadAsync(new URL('./assets/bay.webp', import.meta.url).href),
@@ -246,6 +248,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
     }),
     place.boundaries && loadEnclosures(place.boundaries),
     !place.coast && loadBirds(),
+    networks?.site?.farm && loadHerd(),
   ]);
   if (detail?.cover) admitLonePlants(world, detail.cover);
   // The original rasters, heights and UVs all start in the north.
@@ -370,7 +373,10 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
   const birds =
     flyers && createBirds({scene, data: flyers, world, height: ground, buildings, sun: water.uSkySun, shared, lighting: illumination});
   const gardenOptions = {enclosures: true},
-    lifeOptions = {birds: true};
+    lifeOptions = {birds: true, farm: true};
+  const herd =
+    walkers &&
+    createHerd({scene, data: walkers, groups: herdOf(networks.site), height: ground, sun: water.uSkySun, shared, lighting: illumination});
   scene.add(clip.group, village.mesh, forest.group, landmarks.mesh);
   let exposed = false;
   let lastX = Infinity,
@@ -432,6 +438,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       }
       landmarks.update(camera);
       birds?.update(camera, dt, lifeOptions.birds);
+      herd?.update(camera, dt, lifeOptions.farm);
       fronts?.update(camera, detail.district);
       enclosures?.update(camera, gardenOptions.enclosures, colours?.architecture?.budget?.level < 2);
       village.update(camera);
@@ -455,6 +462,7 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       enclosures?.dispose();
       fronts?.dispose();
       birds?.dispose();
+      herd?.dispose();
       meadow?.dispose();
       cover?.dispose();
       extra?.dispose();

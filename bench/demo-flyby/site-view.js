@@ -1,11 +1,14 @@
 import * as T from 'three';
 import {createStripMesh} from './strip-mesh.js';
 import {float} from './road-surface.js';
+import {clearLines} from './enclosures.js';
+import {buildFence, FENCE_WIDTHS, fenceMaterial, fenceSink} from './garden-fences.js';
 
 // Draws what site.js holds, in Flyby's own light.
 const REACH = 1400, // m from the site beyond which it is not drawn
   ANISOTROPY = 4,
   FENCE = {every: 4, height: 1.1, post: 0.045, wire: 0.012, wires: [0.5, 0.95], colour: [0.2, 0.17, 0.12]},
+  PEN = {panel: 'mesh', colour: 'wood', high: 1.1},
   BED = [0.12, 0.2, 0.2]; // linear colour of a pool's floor through its water
 
 const vertexShader = `
@@ -120,6 +123,7 @@ export function createSiteView({site, scene, height, shared, lighting, rivers, b
   const {slab, finish} = createStripMesh('Fences', shared, lighting);
   for (const run of site.fences) fence(run, height, slab);
   const fences = finish();
+  if (site.farm) surface.add(penFences(site.farm.pens, height, resources, fenceMaterial(shared, lighting)));
   scene.add(group, surface, fences.mesh);
   const {x, z} = site.model.children[0].userData;
   return {
@@ -134,6 +138,17 @@ export function createSiteView({site, scene, height, shared, lighting, rivers, b
       for (const resource of resources) resource.dispose();
     },
   };
+}
+
+function penFences(pens, height, resources, material) {
+  const sink = fenceSink(),
+    geometry = new T.BufferGeometry();
+  for (const run of pens)
+    for (const line of clearLines(run.map(([x, z]) => ({x, z})), () => true)) buildFence(line, PEN, height, sink);
+  for (const [name, width] of Object.entries(FENCE_WIDTHS)) geometry.setAttribute(name, new T.Float32BufferAttribute(sink[name], width));
+  geometry.setIndex(sink.index);
+  resources.add(geometry).add(material);
+  return new T.Mesh(geometry, material);
 }
 
 function fence(run, height, slab) {

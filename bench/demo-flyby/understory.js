@@ -204,6 +204,7 @@ export function createUnderstory(
   function populate(tile, blades) {
     const heights = new Map();
     const grid = {
+      trodden: world.trodden,
       heightAt(x, z, step) {
         const k = x * 65536 + z;
         if (!heights.has(k)) heights.set(k, world.heightAt(x, z, step));
