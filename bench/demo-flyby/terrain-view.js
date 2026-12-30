@@ -20,7 +20,7 @@ import {createForest} from './forest.js';
 import {createCanopy} from './canopy.js';
 import {createLivingGrass} from './living-grass.js';
 import {createSurf} from './surf.js';
-import {gridGLSL, loadCoast} from './coast.js';
+import {gridGLSL, loadCoast, photoGLSL} from './coast.js';
 import {shelfField} from './waterline.js';
 import {createBuildings} from './buildings.js';
 import {gradeStrip, createMarkings} from './airfield.js';
@@ -136,6 +136,7 @@ varying vec3 site,slope;
 uniform sampler2D regionPhoto,bayPhoto;
 ${colours ? 'uniform bool trueColours;uniform sampler2D harbourPhoto;' : ''}
 ${place.coast ? shelfField + floorInspection : gridGLSL}
+${photoGLSL}
 ${lighting}
 ${detail?.glsl ?? noGroundDetailGLSL}
 ${place.coast && detail?.uniforms?.groundWeights ? beachGLSL : ''}
@@ -187,10 +188,10 @@ void main(){
  ${detail?.insets ? 'color=localPhoto(color,site.xz);' : ''}
  ${detail?.uniforms?.groundWeights ? 'color=fadeStray(color,uv,mix(1.,bay.a,bayWeight));' : ''}
  // Remap the aerial haze into warm rock, vine terraces and cooler forest.
- color=max(vec3(.0),(color-vec3(.027,.039,.061))*vec3(1.08,1.1,.98));
+ color=clearPhoto(color);
  vec3 albedo=color*color;
  float vegetation=1.-smoothstep(.28,.61,color.r);
- albedo*=mix(vec3(1.14,1.02,.92),vec3(.81,1.10,.66),vegetation);
+ albedo*=mix(vec3(1.14,1.02,.92),vec3(${place.photo.woods.map((n) => n.toFixed(2))}),vegetation);
  vec3 photo=albedo;
  albedo=groundDetail(albedo,site.xz,footprint,vegetation);
  ${detail?.uniforms?.groundWeights ? 'albedo=footGravel(albedo,photo,site);' : ''}

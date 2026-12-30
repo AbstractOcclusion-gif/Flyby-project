@@ -20,6 +20,9 @@ export const place = {
   facades: {vivid: true, bareStone: 0.24, balconies: 1},
   lots: 6548, // buildings in the survey
   closeUp: {x: 0, z: 800}, // m, centre of the 1.6 km square with the sharper photo
+  // How the aerial photo is corrected before it is lit. haze: share of the haze of a bright coastal photo that is taken
+  // off. woods: colour factors for what is dark in it, trees above all. A clear, dark photo needs little of either.
+  photo: {haze: 1, woods: [0.81, 1.1, 0.66]},
   boundaries: new URL('./assets/boundaries.gz', import.meta.url), // of its gardens (enclosures.js)
   // An inland place adds the URLs of its `trees` and of their `treeViews` (canopy.js), and of its
   // `rivers`, `beds` with the level of their water, and `current` with

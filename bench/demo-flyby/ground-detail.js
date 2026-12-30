@@ -23,6 +23,7 @@ const DETAIL = {
     [0.58, 1],
   ], // fractions of reach
   pixelReach: 0.78, // metres per pixel at the oblique cut-off
+  paint: 0.4, // share of a layer's own colour over the photo's, close by
   strength: 1, // share of the grain applied right under the camera
   antiTiling: 1, // kit anti-tiling amount, at full strength on open ground
   // A second, wider copy of each layer, turned so its repeat never lines up
@@ -33,7 +34,7 @@ const DETAIL = {
 };
 // Bare rock where the ground is steeper than a set angle.
 export const ROCK = {
-  slope: 32, // degrees from which rock shows
+  slope: 65, // degrees from which rock shows. Gentler ground keeps its aerial photo
   ease: [-3, 4], // degrees around it over which rock takes over
   ragged: 10, // degrees by which noise moves the edge
   plants: 5, // degrees more that green ground holds
@@ -204,7 +205,7 @@ vec3 groundDetail(vec3 albedo,vec2 p,float footprint,float vegetation){
    const vec3 lum=vec3(.2126,.7152,.0722);
    float exposure=clamp(dot(albedo,lum)/max(.01,dot(pigment,lum)),.36,2.4);
    vec3 material=mix(closeColour,pigment*grain,min(level,1.));
-   detailed=mix(detailed,material*exposure,.72*confidence*(1.-smoothstep(.45,2.,level)));
+   detailed=mix(detailed,material*exposure,${float(DETAIL.paint)}*confidence*(1.-smoothstep(.45,2.,level)));
  }
  return mix(albedo,detailed,near*${float(DETAIL.strength)}*(softGrain?.78:1.));
 }

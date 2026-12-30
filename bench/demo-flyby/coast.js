@@ -10,6 +10,12 @@ export const REGION = 32000,
   SOUTH = 1000;
 const clamp = (n) => Math.min(SIZE - 1, Math.max(0, n));
 
+// The colour of the aerial photo without the haze it was taken through. Everything that takes a colour from the photo asks this.
+export const photoGLSL = `
+vec3 clearPhoto(vec3 photo){
+ return mix(photo,max(vec3(0.),(photo-vec3(.027,.039,.061))*vec3(1.08,1.1,.98)),${place.photo.haze.toFixed(2)});
+}`;
+
 function grid(data, offset, width, cuts) {
   const heights = new Uint16Array(data, offset, COUNT);
   const forest = new Uint8Array(data, offset + COUNT * 2, COUNT);

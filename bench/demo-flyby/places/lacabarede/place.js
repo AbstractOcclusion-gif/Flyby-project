@@ -14,6 +14,7 @@ export const place = {
   facades: {vivid: false, bareStone: 0.4, balconies: 0.15},
   lots: 2360,
   closeUp: {x: 0, z: -800},
+  photo: {haze: 0.6, woods: [0.92, 1.04, 0.84]},
   reliefRows: 1334,
   rivers: new URL('./rivers.gz', import.meta.url),
   beds: new URL('./stream-beds.gz', import.meta.url),

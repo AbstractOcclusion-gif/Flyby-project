@@ -2,7 +2,7 @@ import * as T from 'three';
 import atlas from './assets/meadow.json' with {type: 'json'};
 import {createTurf} from '../../src/vegetation/weedsjs/turf.js';
 import {hash2} from '../../src/core/hash.js';
-import {BAY, SOUTH} from './coast.js';
+import {BAY, photoGLSL, SOUTH} from './coast.js';
 import {VINE, patch, rootHeight} from './cover.js';
 import {ROCK} from './ground-detail.js';
 
@@ -64,9 +64,10 @@ void main(){
 // Green or straw as the aerial photo shows the ground there, with the colour steps of the terrain shader.
 const pigment = `
 uniform sampler2D bayPhoto;
+${photoGLSL}
 vec3 turfColour(vec2 p,float dry){
  vec3 photo=textureLod(bayPhoto,(p-vec2(0.,${SOUTH}.))/${BAY}.+.5,1.).rgb;
- photo=max(vec3(0.),(photo-vec3(.027,.039,.061))*vec3(1.08,1.1,.98));
+ photo=clearPhoto(photo);
  float green=(1.-smoothstep(.36,.76,photo.r))*(1.-.35*dry);
  vec3 blade=mix(vec3(.33,.275,.1),vec3(.088,.152,.032),green);
  return mix(blade,photo*photo*mix(vec3(1.1,1.06,.7),vec3(.85,1.15,.55),green),.3);
