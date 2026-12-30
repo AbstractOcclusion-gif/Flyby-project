@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Flyby 17</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body,
+      iframe {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #0b3654;
+      }
+      iframe {
+        position: fixed;
+        inset: 0;
+      }
+      main {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(14px, 4vh, 34px);
+        padding: clamp(14px, 4vmin, 40px);
+        color: #fff;
+        background: linear-gradient(#0b3654, #337193);
+        font: 600 16px system-ui, sans-serif;
+      }
+      h1 {
+        margin: 0;
+        font-size: 26px;
+        letter-spacing: 5px;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: clamp(12px, 2.5vw, 26px);
+        width: min(1080px, 100%);
+      }
+      a {
+        overflow: hidden;
+        border-radius: 18px;
+        color: inherit;
+        background: #071e32;
+        box-shadow: 0 8px 26px #04203666;
+        text-decoration: none;
+      }
+      a:active,
+      a:focus-visible {
+        outline: 3px solid #ffcd7a;
+      }
+      img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        object-fit: cover;
+      }
+      strong,
+      span {
+        display: block;
+        padding: 0 16px 14px;
+        color: #abd4ea;
+        font-size: 14px;
+      }
+      strong {
+        padding: 12px 16px 3px;
+        color: #ffcd7a;
+        font-size: 20px;
+      }
+      @media (max-height: 420px) {
+        img {
+          aspect-ratio: 16 / 7;
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>FLYBY 17</h1>
+      <nav aria-label="Places">
+        <!-- cards -->
+      </nav>
+    </main>
+    <!-- offline -->
+  </body>
+</html>

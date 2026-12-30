@@ -8,12 +8,12 @@ export default defineConfig(({command}) => ({
   publicDir: command === 'serve' ? resolve('private-assets') : false, // local models only, never published
   plugins: [
     {name: 'flyby-place', enforce: 'pre', transform: (code, id) => (/\.m?js$/.test(id) ? overlay(code, id) : null)},
-    // Another place is a page in a folder of its own, beside the same assets.
+    // Each place is a page in a folder of its own, beside the same assets. scripts/places-menu.mjs writes the page above them.
     {
       name: 'flyby-folder',
       enforce: 'post',
       generateBundle(_, files) {
-        if (PLACE) files['index.html'].fileName = PLACE + '/index.html';
+        files['index.html'].fileName = (PLACE ?? 'collioure') + '/index.html';
       },
     },
   ],

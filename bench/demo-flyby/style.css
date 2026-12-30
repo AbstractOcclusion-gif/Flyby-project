@@ -1636,3 +1636,20 @@ body.walking.driving:not(.hidden) #walkControls {display:block!important}
 body.walking #brand:before {content:'F03'!important}
 #roadMenu #walkStart {background:var(--gold);color:#082338}
 #walkStops {grid-template-columns:repeat(4,1fr)}
+
+/* Where to start: over the view, under the loading screen. */
+#start {position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:var(--gap);background:#04192b8c;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#start > div {width:min(980px,100%);padding:14px 18px 18px;border-radius:20px;background:#071e32f0;border:var(--edge)}
+#start header {position:static;pointer-events:auto;margin-bottom:12px}
+#start h2 {margin:0;font-size:20px;letter-spacing:1px;text-align:center}
+#start header button {min-width:104px;font-size:15px}
+#start header :first-child {justify-content:flex-start}
+#start header :last-child {justify-content:flex-end;font-size:24px}
+#changePlace[hidden] {display:flex!important;visibility:hidden}
+#startWays {display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+#start [data-way] {padding:12px;background:#ffffff0d;border-radius:14px}
+#start h3 {margin:2px 4px 10px;font-size:17px;color:var(--gold)}
+#start [data-way] > div {display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+#start [data-way] button {min-height:46px;padding:4px 6px;font-size:14px;line-height:1.2;background:#ffffff17;white-space:normal;touch-action:pan-y}
+#start [data-way] button:active {background:var(--gold);color:#082338}
+@media (max-width:640px) {#startWays {grid-template-columns:1fr}#start {place-items:start center}#start [data-way] > div {grid-template-columns:repeat(3,1fr)}}

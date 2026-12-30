@@ -42,7 +42,7 @@ import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
 import {createCrash} from './crash/index.js';
 import {approach, approaches} from './crash/approaches.js';
 import {inlandMenus} from './inland-menus.js';
-import {bindPlaces} from './place-picker.js';
+import {createStartScreen} from './start-screen.js';
 import './style.css';
 const $ = (id) => document.getElementById(id),
   {clamp, lerp, damp} = T.MathUtils,
@@ -76,7 +76,6 @@ function say(t) {
   noticeTimer = setTimeout(() => ($('msg').style.opacity = 0), 2300);
 }
 async function start() {
-  bindPlaces($, place.id, 'collioure');
   const site = await loadSite();
   if (!place.coast) inlandMenus($, place);
   renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
@@ -850,7 +849,7 @@ async function start() {
   );
   function close() {
     fx.endCompare();
-    for (const id of ['sky', 'opts']) $(id).hidden = true;
+    for (const id of ['sky', 'opts', 'start']) $(id).hidden = true;
   }
   for (const [id, menu] of [
     ['weather', 'sky'],
@@ -1531,6 +1530,17 @@ async function start() {
   $('sunrise').click();
   document.querySelector('[data-w="cloudy 1"]').click();
   route(place.intro, true);
+  createStartScreen($, {
+    place,
+    ground: {on: () => !!drive, leave: leaveRoad},
+    fly: () => run(true),
+    pause() {
+      if (!running || drive) return null;
+      run(false);
+      return () => run(true);
+    },
+    close,
+  }).show();
   onLeave(() => {
     renderer.setAnimationLoop(null);
     drive?.dispose();

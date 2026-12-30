@@ -6,6 +6,7 @@ import {build} from 'esbuild';
 import {existsSync, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {dirname, resolve, extname} from 'node:path';
 import {overlay, PLACE, PLACES} from './place-overlay.mjs';
+import {IDS, menuPage} from './places-menu.mjs';
 const bench = 'bench/demo-flyby';
 const text = (path) => readFileSync(path, 'utf8');
 const mime = {
@@ -89,24 +90,22 @@ const licenses =
   text('node_modules/three/LICENSE') +
   text('src/vegetation/weedsjs/LICENSE') +
   text('node_modules/cannon-es/LICENSE').replaceAll('*/', '');
-const nameOf = (id) => text(`${bench}/${id ? `places/${id}/` : ''}place.js`).match(/name: '([^']+)'/)[1];
 const pages = {};
-for (const id of PLACE ? [PLACE] : [undefined, ...PLACES])
-  pages[id ?? 'collioure'] = {name: nameOf(id), html: await bundle(id)};
+for (const id of PLACE ? [PLACE] : IDS) pages[id] = await bundle(PLACES.includes(id) ? id : undefined);
 const stored = [...assets].map(
   ([path, key]) =>
     `<script type="text/plain" id="${key}" data-type="${mime[extname(path)] ?? 'application/octet-stream'}">${readFileSync(path).toString('base64')}</script>`,
 );
 const inert = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
-const file = text('scripts/offline-shell.html')
-  .replace('/* licenses */', () => '/*\n' + licenses + '*/')
-  .replace('<!-- pages -->', () =>
-    Object.entries(pages)
-      .map(([id, page]) => `<script type="application/json" class="page" id="${id}">${inert(page)}</script>`)
-      .join('\n'),
-  )
-  .replace('<!-- assets -->', () => stored.join('\n'));
-if (!stored.length || Object.values(pages).some(({html}) => html.includes('src="./main.js"')))
+const file = menuPage(
+  Object.keys(pages),
+  [
+    ...Object.entries(pages).map(([id, html]) => `<script type="application/json" class="page" id="${id}">${inert(html)}</script>`),
+    ...stored,
+    '<script>\n/*\n' + licenses + '*/\n' + text('scripts/offline-shell.js') + '</script>',
+  ].join('\n'),
+);
+if (!stored.length || Object.values(pages).some((html) => html.includes('src="./main.js"')))
   throw Error('Offline entry missing');
 mkdirSync('dist', {recursive: true});
 writeFileSync(`dist/Flyby${PLACE ? '-' + PLACE : ''}.html`, file);
