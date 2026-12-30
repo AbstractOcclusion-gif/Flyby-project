@@ -248,8 +248,8 @@ export async function makeTerrain(scene, water, fog, networks, landing = false, 
       return r.arrayBuffer();
     }),
     place.boundaries && loadEnclosures(place.boundaries),
-    !place.coast && loadBirds(),
-    !place.coast && loadHerd(),
+    place.coast ? null : loadBirds(),
+    place.coast ? null : loadHerd(),
   ]);
   if (detail?.cover) admitLonePlants(world, detail.cover);
   // The original rasters, heights and UVs all start in the north.
