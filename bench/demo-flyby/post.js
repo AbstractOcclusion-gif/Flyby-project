@@ -30,11 +30,11 @@ const spline = `vec4 smoothAt(sampler2D layer,vec2 size,vec2 cell,vec2 f){
    vec2 g=1.-f;
    vec4 wx=vec4(g.x*g.x*g.x/6.,2./3.-f.x*f.x*(2.-f.x)*.5,2./3.-g.x*g.x*(2.-g.x)*.5,f.x*f.x*f.x/6.);
    vec4 wy=vec4(g.y*g.y*g.y/6.,2./3.-f.y*f.y*(2.-f.y)*.5,2./3.-g.y*g.y*(2.-g.y)*.5,f.y*f.y*f.y/6.);
-   float here=cloudLogDistance(sceneDepth,uv),total=0.;
+   float here=cloudLogDistance(sceneDepth,uv),counts=textureLod(tCloudDepths,uv,0.).g,total=0.;
    vec4 sum=vec4(0.);
    for(int j=0;j<4;j++)for(int i=0;i<4;i++){
      ivec2 at=ivec2(clamp(cell+vec2(i,j)-1.,vec2(0.),size-1.));
-     float weight=wx[i]*wy[j]*cloudCloseness(here,texelFetch(tCloudDepths,at,0).r)+LAYER_FLOOR;
+     float weight=wx[i]*wy[j]*cloudCloseness(0.,counts*(here-texelFetch(tCloudDepths,at,0).r))+LAYER_FLOOR;
      sum+=texelFetch(layer,at,0)*weight;
      total+=weight;
    }

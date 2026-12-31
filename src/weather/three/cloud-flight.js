@@ -89,10 +89,13 @@ const SETTLE = {near: 0.35, far: 0.55, kept: 0.94, expansion: 0.6}; // share of 
 // clouds, such as a ridge, makes an edge. Needs inverseProjection, cameraWorld, uCloudBottom and CLOUD_RANGE.
 const DEPTH_RULE = {
   under: 360, // m below the cloud base, from which on a surface seen from above counts as sky
+  rough: 1.2e-6, // m that this height rises, times the distance and the way down: so roughly depth tells the height of the far sea
   closeness: 4.6, // how fast a neighbour loses its say, per doubling of the distance
   apart: [0.3, 1.3], // doublings, between which a neighbour stops being part of the range that holds the old frames
   least: 0.05, // of that part, under which it is left out
-  edge: 0.05, // doublings, from which on two neighbours have an edge between them
+  edge: 0.05, // doublings that make no edge yet
+  through: [0.05, 0.35], // share of the scene that shows through the clouds, over which its edges come to count. Cloud that hides
+  // a mountain must not be cut along it (not in Tailfin)
 };
 const EARTH_BEND = 1 / (2 * 6371000); // per metre: how far the round sea falls away, over the distance squared
 export const CLOUD_DEPTH_GLSL = /* glsl */ `
@@ -102,8 +105,9 @@ export const CLOUD_DEPTH_GLSL = /* glsl */ `
     vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     vec3 way = mat3(cameraWorld) * (view.xyz / view.w);
     float height = cameraWorld[3].y + way.y + dot(way.xz, way.xz) * ${EARTH_BEND.toExponential(4)};
-    bool open = depth >= infinityDepth || (way.y < 0.0 && height < uCloudBottom - ${DEPTH_RULE.under.toFixed(1)});
-    return log2((open ? CLOUD_RANGE : min(length(way), CLOUD_RANGE)) + 1.0);
+    float away = length(way);
+    bool open = depth >= infinityDepth || (way.y < 0.0 && height < uCloudBottom - ${DEPTH_RULE.under.toFixed(1)} - away * way.y * ${DEPTH_RULE.rough.toExponential(2)});
+    return log2((open ? CLOUD_RANGE : min(away, CLOUD_RANGE)) + 1.0);
    }
    float cloudCloseness(float here, float beside) { return exp(-${DEPTH_RULE.closeness.toFixed(2)} * abs(here - beside)); }`;
 
@@ -307,7 +311,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    uniform sampler2D layerNow, layerBefore;
    #ifdef CACHED_CLOUDS
    uniform highp sampler2D hitNow, sceneDepth;
-   layout(location = 1) out vec4 depths; // cloudLogDistance, and over 0 where a neighbour lies across an edge
+   layout(location = 1) out vec4 depths; // cloudLogDistance, and how much the edges of the scene count here, 0 to 1
    uniform vec3 motion;
    uniform float moved; // m, the way of the camera since the last frame
    #endif
@@ -331,7 +335,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
      vec4 beside = texture2D(layerNow, at);
      float share = float((2 - abs(x)) * (2 - abs(y)));
      #ifdef CACHED_CLOUDS
-     float there = cloudLogDistance(sceneDepth, at);
+     float shows = smoothstep(${DEPTH_RULE.through.map((a) => a.toFixed(2)).join(', ')}, max(now.a, beside.a));
+     float there = mix(here, cloudLogDistance(sceneDepth, at), shows);
      share *= cloudCloseness(here, there);
      bool together = smoothstep(${DEPTH_RULE.apart.map((d) => d.toFixed(2)).join(', ')}, abs(here - there)) < ${(1 - DEPTH_RULE.least).toFixed(2)};
      across = max(across, abs(here - there));
@@ -345,7 +350,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     }
     mean /= total;
     #ifdef CACHED_CLOUDS
-    depths = vec4(here, step(${DEPTH_RULE.edge.toFixed(2)}, across), 0.0, 1.0);
+    depths = vec4(here, clamp(across - ${DEPTH_RULE.edge.toFixed(2)}, 0.0, 1.0), 0.0, 1.0);
     #endif
     // Where this pixel's cloud was last frame: the point where its ray enters the layer, or a little way out along
     // a ray that starts inside it.
