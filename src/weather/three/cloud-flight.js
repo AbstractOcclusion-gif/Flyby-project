@@ -75,12 +75,37 @@ bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
 
 const CAMERA_CUT = 400; // metres between frames: a jump, not a flight
 // Way of the camera in a frame against the distance of a cloud: from the first on it keeps less of the frames before, from
-// the second on next to none. Close by and fast they show another side of it, and smear more than they smooth.
-const PASSING = {from: 0.003, to: 0.02, let: 0.9};
+// the second on about half as many. Close by and fast they show another side of it and smear, but without them a jet sees
+// the grain of single frames.
+const PASSING = {from: 0.003, to: 0.02, let: 0.45};
 const CACHED_CLAMP = {expansion: 0.18, margin: 0.0008};
 // cumulus.settleFar = [from, to] in metres: clouds in between go over to a steadier blend. A distant step is longer than
 // a cloud, so each frame meets others of them, while the way of the camera hardly moves them on the screen.
 const SETTLE = {near: 0.35, far: 0.55, kept: 0.94, expansion: 0.6}; // share of the 3 x 3 mean, near and far; then for the far ones
+
+// Which small pixels belong together, after Tailfin by Felix Yang (MIT licence, github.com/felixpy/tailfin, cloud-depth.ts and
+// cloud-resolve-shader.ts): the closer the logarithms of their distances to the scene, the more they count for each other.
+// Sky, and sea and ground seen through the whole layer, are all as far as the clouds go: only what stands up into the
+// clouds, such as a ridge, makes an edge. Needs inverseProjection, cameraWorld, uCloudBottom and CLOUD_RANGE.
+const DEPTH_RULE = {
+  under: 360, // m below the cloud base, from which on a surface seen from above counts as sky
+  closeness: 4.6, // how fast a neighbour loses its say, per doubling of the distance
+  apart: [0.3, 1.3], // doublings, between which a neighbour stops being part of the range that holds the old frames
+  least: 0.05, // of that part, under which it is left out
+  edge: 0.05, // doublings, from which on two neighbours have an edge between them
+};
+const EARTH_BEND = 1 / (2 * 6371000); // per metre: how far the round sea falls away, over the distance squared
+export const CLOUD_DEPTH_GLSL = /* glsl */ `
+   float cloudLogDistance(highp sampler2D sceneDepth, vec2 uv) {
+    const float infinityDepth = .9999999;   // as in cumulus-march.js
+    float depth = textureLod(sceneDepth, uv, 0.0).r;
+    vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec3 way = mat3(cameraWorld) * (view.xyz / view.w);
+    float height = cameraWorld[3].y + way.y + dot(way.xz, way.xz) * ${EARTH_BEND.toExponential(4)};
+    bool open = depth >= infinityDepth || (way.y < 0.0 && height < uCloudBottom - ${DEPTH_RULE.under.toFixed(1)});
+    return log2((open ? CLOUD_RANGE : min(length(way), CLOUD_RANGE)) + 1.0);
+   }
+   float cloudCloseness(float here, float beside) { return exp(-${DEPTH_RULE.closeness.toFixed(2)} * abs(here - beside)); }`;
 
 // cloudUniforms, lightUniforms: the sky's (DynamicSky.cloudUniforms / .lightUniforms). skyUniforms: the capture without
 // the cloud layer and its fade ({tDynamicSky, tDynamicSkyPrev, uDynamicSkyBlend, uEnvI}): the sky's light on the clouds.
@@ -252,6 +277,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
   const blendUniforms = {
     layerNow: {value: target.texture},
     hitNow: {value: target.textures[1]},
+    sceneDepth: uniforms.sceneDepth,
     motion: {value: new THREE.Vector3()},
     moved: {value: 0},
     layerBefore: {value: null},
@@ -280,7 +306,8 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    varying vec2 screenUV;
    uniform sampler2D layerNow, layerBefore;
    #ifdef CACHED_CLOUDS
-   uniform highp sampler2D hitNow;
+   uniform highp sampler2D hitNow, sceneDepth;
+   layout(location = 1) out vec4 depths; // cloudLogDistance, and over 0 where a neighbour lies across an edge
    uniform vec3 motion;
    uniform float moved; // m, the way of the camera since the last frame
    #endif
@@ -289,17 +316,37 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    uniform float uCloudBottom, uCloudThickness;
    uniform float kept;   // share of the frames before that is kept (0 on the first frame)
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
+   #ifdef CACHED_CLOUDS
+   ${CLOUD_DEPTH_GLSL}
+   #endif
    void main() {
     vec4 now = texture2D(layerNow, screenUV), low = now, high = now, mean = vec4(0.0);
-    float nearest = 1.0;
+    float total = 0.0;
+    #ifdef CACHED_CLOUDS
+    float here = cloudLogDistance(sceneDepth, screenUV), across = 0.0;
+    vec2 approach = vec2(0.0);   // 1 / distance of the clouds, and the weight of it
+    #endif
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-     vec4 beside = texture2D(layerNow, screenUV + vec2(float(x), float(y)) / layerSize);
-     low = min(low, beside); high = max(high, beside);
+     vec2 at = screenUV + vec2(float(x), float(y)) / layerSize;
+     vec4 beside = texture2D(layerNow, at);
+     float share = float((2 - abs(x)) * (2 - abs(y)));
      #ifdef CACHED_CLOUDS
-     nearest = min(nearest, texture2D(hitNow, screenUV + vec2(float(x), float(y)) / layerSize).r);
+     float there = cloudLogDistance(sceneDepth, at);
+     share *= cloudCloseness(here, there);
+     bool together = smoothstep(${DEPTH_RULE.apart.map((d) => d.toFixed(2)).join(', ')}, abs(here - there)) < ${(1 - DEPTH_RULE.least).toFixed(2)};
+     across = max(across, abs(here - there));
+     approach += vec2(1.0 / max(texture2D(hitNow, at).r, .00001), 1.0) * share * (1.0 - beside.a);
+     #else
+     const bool together = true;
      #endif
-     mean += beside * float((2 - abs(x)) * (2 - abs(y))) / 16.0;
+     if (together) { low = min(low, beside); high = max(high, beside); }
+     mean += beside * share;
+     total += share;
     }
+    mean /= total;
+    #ifdef CACHED_CLOUDS
+    depths = vec4(here, step(${DEPTH_RULE.edge.toFixed(2)}, across), 0.0, 1.0);
+    #endif
     // Where this pixel's cloud was last frame: the point where its ray enters the layer, or a little way out along
     // a ray that starts inside it.
     vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, 1.0, 1.0);
@@ -307,8 +354,10 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec3 origin = cameraWorld[3].xyz;
     #ifdef CACHED_CLOUDS
     // A gap has no distance of its own. Beside a cloud it moves with that cloud: taken for the far sky, it kept the frames
-    // before for long, and at speed the holes stayed filled with what had already gone by.
-    float distanceNow = nearest * CLOUD_RANGE;
+    // before for long, and at speed the holes stayed filled with what had already gone by. Each neighbour counts by its
+    // opacity, as in Tailfin: the wisps in front of a cloud no longer take its steady blend away. What is averaged is the
+    // way over the screen, which goes with 1 / distance.
+    float distanceNow = CLOUD_RANGE * (approach.x > 0.0 ? approach.y / approach.x : 1.0);
     float settled = 0.0;
     #ifdef SETTLE_FAR
     settled = smoothstep(SETTLE_FAR, distanceNow);
@@ -331,11 +380,16 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), mix(kept, max(kept, ${SETTLE.kept.toFixed(2)}), settled) * (1.0 - passing));
    }`,
   });
-  let output = target.texture;
+  let output = target.texture,
+    depths = null;
   return {
     // The layer to lay over the scene: this frame's march, or its blend with the frames before. Read it after draw().
     get texture() {
       return output;
+    },
+    // For a smoothed cumulus layer: cloudLogDistance of each pixel, and over 0 beside an edge. Else null.
+    get depths() {
+      return depths;
     },
     // Normalised hit distance, valid until the next draw.
     hit: cumulus ? target.textures[1] : null,
@@ -373,7 +427,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
       const smoothing = look.smoothing;
       if (smoothing > 0) {
         history.targets ??= [0, 1].map(
-          () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false}),
+          () => new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType, depthBuffer: false, count: cumulus ? 2 : 1}),
         );
         for (const kept of history.targets) kept.setSize(width, height);
       } else history.valid = false;
@@ -387,6 +441,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
       renderer.setRenderTarget(target);
       renderer.render(scene, screenCamera);
       output = target.texture;
+      depths = null;
       if (smoothing > 0) {
         const write = 1 - history.latest;
         blendUniforms.layerBefore.value = history.targets[history.latest].texture;
@@ -397,6 +452,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
         history.latest = write;
         history.valid = true;
         output = history.targets[write].texture;
+        depths = history.targets[write].textures[1] ?? null;
       }
       history.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     },

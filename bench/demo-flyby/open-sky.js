@@ -11,7 +11,7 @@ const FAR_STEPS = 28; // at the finest quality
 const FAR_SHARE = [0.5, 0.57, 0.64, 0.72, 0.86, 1, 1]; // of them, for each level of flightBudget
 // How far clouds are followed, m, from the waves and from high up: beyond, the air hides them.
 const REACH = {low: 90000, high: 700000, from: 400, to: 25000};
-const HIT_RANGE = REACH.high; // m, the unit of the distance kept for the reprojection
+export const HIT_RANGE = REACH.high; // m, the unit of the distance kept for the reprojection
 const FIELD_CELL = 40, // m of the field's texels
   PATTERN_CELL = 469; // m of the pattern's
 const SMOOTHNESS = 0.7; // which smaller copy of the field the near clouds read: 0 shows its cells, 1 rounds their folds away

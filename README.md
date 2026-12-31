@@ -64,6 +64,8 @@ The demo uses a reduced Gerstner spectrum with JONSWAP energy weights, variance-
 
 [WeedsJS](https://github.com/maxliebscher/WeedsJS) by Max Liebscher (MIT) supplies the living grass (`src/vegetation/weedsjs/`) and the meadow plants, which `scripts/bake-flyby-meadow.mjs` bakes into one atlas. Compare it with the former grass under **Settings → Buildings and landscape → Living grass & flowers**.
 
+[Tailfin](https://github.com/felixpy/tailfin) by Felix Yang (MIT) supplies the light inside the clouds (`bench/demo-flyby/cloud-light.js`) and the rule that tells which small cloud pixels belong together (`src/weather/three/cloud-flight.js`): by the logarithm of their distance, with sea and ground under the clouds counted as sky.
+
 [AllWeatherJS](https://github.com/maxliebscher/AllWeatherJS) by Max Liebscher (MIT) supplies the tornado of Open Ocean (`src/weather/allweatherjs/`): its wind, its funnel and its ray march. `bench/demo-flyby/tornado.js` draws that march in the pass of the clouds.
 
 The island of Open Ocean is invented. `scripts/bake-island.py` carves its valleys into the height map of the island demo of AbstractOcclusion's own [WebGpuWater](https://github.com/AbstractOcclusion-gif/unity6-webgpu-interactive-water).

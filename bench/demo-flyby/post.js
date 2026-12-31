@@ -4,6 +4,8 @@ import {ORIGINAL, TONE_MAPS} from './looks.js';
 import {createLensFlare} from './lens-flare.js';
 import {gradeShader} from '../../src/camera/grade-shader.js';
 import {sunRayShader} from '../../src/weather/three/sun-ray-shader.js';
+import {CLOUD_DEPTH_GLSL} from '../../src/weather/three/cloud-flight.js';
+import {HIT_RANGE} from './open-sky.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'});
 const SOFT_STEP = 0.0045; // of the picture's height: between two samples of the soft glow's blur
@@ -16,6 +18,27 @@ const spline = `vec4 smoothAt(sampler2D layer,vec2 size,vec2 cell,vec2 f){
    vec2 a=(cell-.5+w1/low)/size,b=(cell+1.5+w3/high)/size;
    return low.y*(low.x*textureLod(layer,a,0.)+high.x*textureLod(layer,vec2(b.x,a.y),0.))+
      high.y*(low.x*textureLod(layer,vec2(a.x,b.y),0.)+high.x*textureLod(layer,b,0.));
+ }
+ #define CLOUD_RANGE ${HIT_RANGE.toFixed(1)}
+ const float uCloudBottom=${place.cloudBase.toFixed(1)};
+ uniform mat4 inverseProjection,cameraWorld;
+ uniform highp sampler2D tCloudDepths;
+ uniform bool hasCloudDepths;
+ ${CLOUD_DEPTH_GLSL}
+ // The same curve across an edge of the land: only the small pixels on this pixel's side of it count.
+ vec4 smoothBeside(sampler2D layer,vec2 uv,vec2 size,vec2 cell,vec2 f){
+   vec2 g=1.-f;
+   vec4 wx=vec4(g.x*g.x*g.x/6.,2./3.-f.x*f.x*(2.-f.x)*.5,2./3.-g.x*g.x*(2.-g.x)*.5,f.x*f.x*f.x/6.);
+   vec4 wy=vec4(g.y*g.y*g.y/6.,2./3.-f.y*f.y*(2.-f.y)*.5,2./3.-g.y*g.y*(2.-g.y)*.5,f.y*f.y*f.y/6.);
+   float here=cloudLogDistance(sceneDepth,uv),total=0.;
+   vec4 sum=vec4(0.);
+   for(int j=0;j<4;j++)for(int i=0;i<4;i++){
+     ivec2 at=ivec2(clamp(cell+vec2(i,j)-1.,vec2(0.),size-1.));
+     float weight=wx[i]*wy[j]*cloudCloseness(here,texelFetch(tCloudDepths,at,0).r)+LAYER_FLOOR;
+     sum+=texelFetch(layer,at,0)*weight;
+     total+=weight;
+   }
+   return sum/total;
  }`;
 export function createFlightPost(renderer, filter = null) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
@@ -35,6 +58,10 @@ export function createFlightPost(renderer, filter = null) {
     softenEdges: {value: false},
     tClouds: {value: null},
     hasClouds: {value: false},
+    tCloudDepths: {value: null},
+    hasCloudDepths: {value: false},
+    inverseProjection: {value: null},
+    cameraWorld: {value: null},
     tAir: {value: null},
     hasAir: {value: false},
     tDiffuse: {value: null},
@@ -102,6 +129,7 @@ export function createFlightPost(renderer, filter = null) {
  const vec2 LAYER_NEAR=vec2(250.,900.); // m: up to where outlines are kept apart, and from where nothing is
  const float OUTLINE=1.1;               // how many times further the background is than the object, at least
  const float OUTLINE_CONTRAST=.0004;    // squared colour difference under which an outline does not show
+ ${place.open ? spline : ''}
  vec2 outlineNear,outlineFar;
  float farShare=-1.;                    // the background's share of this pixel; below 0 away from outlines
  float metresAt(vec2 uv){return 1./(lens.x*(textureLod(sceneDepth,uv,0.).r*2.-1.)+lens.y);}
@@ -115,16 +143,15 @@ export function createFlightPost(renderer, filter = null) {
      if(metres<low){low=metres;outlineNear=beside;}
      if(metres>high){high=metres;outlineFar=beside;}
    }
-   if(high<low*OUTLINE||low>LAYER_NEAR.y)return;
+   if(high<low*OUTLINE||low>LAYER_NEAR.y${place.open ? '&&!(hasCloudDepths&&textureLod(tCloudDepths,uv,0.).g>0.)' : ''})return;
    vec3 object=textureLod(tDiffuse,outlineNear,0.).rgb,gap=textureLod(tDiffuse,outlineFar,0.).rgb-object;
    float contrast=dot(gap,gap);
    if(contrast>OUTLINE_CONTRAST)farShare=clamp(dot(textureLod(tDiffuse,uv,0.).rgb-object,gap)/contrast,0.,1.);
  }
- ${place.open ? spline : ''}
- vec4 layerAt(sampler2D layer,vec2 uv){
+ vec4 layerAt(sampler2D layer,vec2 uv,bool ofClouds){
    vec2 size=vec2(textureSize(layer,0)),at=uv*size-.5,cell=floor(at),f=at-cell;
    float here=metresAt(uv),total=0.;
-   ${place.open ? 'if(here>LAYER_NEAR.y)return smoothAt(layer,size,cell,f);' : ''}
+   ${place.open ? 'if(here>LAYER_NEAR.y)return hasCloudDepths&&ofClouds&&textureLod(tCloudDepths,uv,0.).g>0.?smoothBeside(layer,uv,size,cell,f):smoothAt(layer,size,cell,f);' : ''}
    vec4 sum=vec4(0.);
    for(int k=0;k<4;k++){
      vec2 corner=vec2(k&1,k>>1),centre=(clamp(cell+corner,vec2(0.),size-1.)+.5)/size;
@@ -136,8 +163,8 @@ export function createFlightPost(renderer, filter = null) {
    }
    return sum/total;
  }
- vec4 hazeAt(sampler2D layer,vec2 uv){
-   return farShare<0.?layerAt(layer,uv):mix(layerAt(layer,outlineNear),layerAt(layer,outlineFar),farShare);
+ vec4 hazeAt(sampler2D layer,vec2 uv,bool ofClouds){
+   return farShare<0.?layerAt(layer,uv,ofClouds):mix(layerAt(layer,outlineNear,ofClouds),layerAt(layer,outlineFar,ofClouds),farShare);
  }`;
   const sky = (smooth = false) => `
  uniform sampler2D tClouds,tDiffuse;
@@ -145,7 +172,7 @@ export function createFlightPost(renderer, filter = null) {
  ${smooth ? sceneSample + layerSample : ''}
  vec3 skyAt(vec2 uv){
    vec3 col=${smooth ? 'sampleScene(uv)' : 'texture2D(tDiffuse,uv).rgb'};
-   if(hasClouds){vec4 cloud=${smooth ? 'hazeAt(tClouds,uv)' : 'texture2D(tClouds,uv)'};col=col*cloud.a+cloud.rgb;}
+   if(hasClouds){vec4 cloud=${smooth ? 'hazeAt(tClouds,uv,true)' : 'texture2D(tClouds,uv)'};col=col*cloud.a+cloud.rgb;}
    return col;
  }`;
   const gather = shader(
@@ -196,7 +223,7 @@ export function createFlightPost(renderer, filter = null) {
    if(hasClouds||hasAir)findOutline(p);
    vec3 col=skyAt(p);
    ${filter ? 'col=sceneFilter(col,p);' : ''}
-   if(hasAir){vec4 air=hazeAt(tAir,p);col=col*air.a+air.rgb;}
+   if(hasAir){vec4 air=hazeAt(tAir,p,false);col=col*air.a+air.rgb;}
    return col;
  }
  vec3 diffuseBloom(vec2 p){
@@ -271,6 +298,10 @@ export function createFlightPost(renderer, filter = null) {
       u.hasAir.value = !!input.volume;
       u.tClouds.value = input.clouds ?? null;
       u.hasClouds.value = !!input.clouds;
+      u.tCloudDepths.value = input.cloudDepths ?? null;
+      u.hasCloudDepths.value = !!input.cloudDepths;
+      u.inverseProjection.value = eye.projectionMatrixInverse;
+      u.cameraWorld.value = eye.matrixWorld;
       u.tDiffuse.value = input.color;
       u.sceneDepth.value = input.depth;
       // What turns a depth into metres from the eye.
