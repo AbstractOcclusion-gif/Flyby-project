@@ -6,12 +6,12 @@ import {resolveLevelCount} from '../../src/water/ocean/clipmap.js';
 import {SEA_LEVELS, SEA_RADIUS} from '../../bench/demo-flyby/open-sea.js';
 
 const form = {};
-// Threshold and tops over 60 km, at the base of the layer.
-function survey(patterns) {
+// Threshold and tops over 60 km or more, at the base of the layer.
+function survey(patterns, reach = 30000) {
   const cuts = [],
     tops = [];
-  for (let z = -30000; z < 30000; z += 750)
-    for (let x = -30000; x < 30000; x += 750) {
+  for (let z = -reach; z < reach; z += reach / 40)
+    for (let x = -reach; x < reach; x += reach / 40) {
       patterns.cutAt(0, x, z, 0, form);
       cuts.push(form.cut);
       tops.push(form.top);
@@ -38,12 +38,14 @@ test('every weather brings a pattern, and changing it glides unless the flight i
 
 test('streets and cells move cloud about, a deck fills its gaps and keeps its tops low', () => {
   const patterns = createPatterns();
-  const at = (name) => {
+  const at = (name, reach = 235000) => {
     patterns.name = name;
     patterns.update({}, 0, true);
-    return survey(patterns);
+    return survey(patterns, reach);
   };
-  assert.equal(at('scattered').spread, 0);
+  // The banks leave the starts alone, and gather the clouds further out.
+  assert.equal(at('scattered', 6000).spread, 0);
+  assert.ok(at('scattered').spread > 400);
   for (const name of ['streets', 'open', 'closed']) {
     const {spread, mean, lowest} = at(name);
     assert.ok(spread > 400, name);

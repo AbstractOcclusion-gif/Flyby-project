@@ -39,6 +39,8 @@ import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
 import {createOpenSky} from './open-sky.js';
 import {createTornado} from './tornado.js';
+import {createAutoLevel, levelStick} from './level.js';
+import {createHighClouds} from './high-clouds.js';
 import {SEA_RADIUS} from './open-sea.js';
 import {bindPatterns} from './pattern-panel.js';
 import {makePowerStick, soften} from './twin.js';
@@ -57,6 +59,8 @@ const cockpit = {label: 'Cockpit', orbit: 0, lift: 0};
 const tail = {label: 'Tail view', orbit: 0.49, lift: 0.26};
 const wing = {label: 'Wing view', orbit: 1.22, lift: 0.19};
 const nose = {label: 'Nose', orbit: 0, lift: 0};
+// After a look around, the chase camera waits this long, s, and glides back at this rate, per second.
+const GLIDE = {wait: 0.7, rate: 2.2};
 const flyBy = {label: 'Fly-by', orbit: 2.62, lift: 0.06};
 const rustbornViews = [chase, wing, nose, flyBy];
 const cessnaViews = [chase, cockpit, tail, wing, nose, flyBy];
@@ -153,8 +157,9 @@ async function start() {
   const wind = view.sky.cloudUniforms.uCloudOffset.value;
   const banks = createFog(view, volume, wind, weather);
   shower.attachSky(volume);
+  const highClouds = place.open ? await createHighClouds(volume, weather.windHeading, signal) : null;
   const openSky = place.open ? createOpenSky(volume, view, weather.windHeading) : null;
-  if (openSky) bindPatterns($, openSky.patterns);
+  if (openSky) bindPatterns($, openSky.patterns, highClouds);
   const tornado = place.open ? await createTornado(scene, renderer, volume) : null;
   const scenery = await createScenery(
     scene,
@@ -265,6 +270,7 @@ async function start() {
     orbit = 0.53,
     lift = 0.21,
     drag = null,
+    lookedAt = 0, // s left before the camera glides back. 0: it is where the start or the pilot wants it
     nextBolt = 3,
     lastFlash = 0,
     exposure = 1;
@@ -383,23 +389,9 @@ async function start() {
     $('mapKey').classList.toggle('on', !$('plot').hidden);
     close();
   };
+  const autoLevel = createAutoLevel();
   function levelControls(dt) {
-    actualUp.set(0, 1, 0).applyQuaternion(sim.q);
-    right.set(1, 0, 0).applyQuaternion(sim.q);
-    forward.set(0, 0, -1).applyQuaternion(sim.q);
-    const bankAngle = Math.atan2(right.y, actualUp.y);
-    const pitchAngle = Math.asin(clamp(forward.y, -1, 1));
-    const needSpeed = clamp((68 - sim.speed) / 38, 0, 1);
-    const target = -0.42 * needSpeed;
-    controls.roll = clamp(bankAngle * 1.14 + sim.rate.z * 0.18, -1, 1);
-    controls.pitch = clamp(
-      (target - pitchAngle) * 1.75 - sim.rate.x * 0.48 + 0.035 * (92 / sim.speed - 1),
-      -0.72,
-      0.84,
-    );
-    if (actualUp.y < -0.15) controls.pitch = 0.02;
-    if (sim.stall) controls.pitch = -0.1 * Math.sign(sim.alpha);
-    if (Math.abs(bankAngle) < 0.055 && Math.abs(pitchAngle) < 0.055 && sim.speed > 72) settled += dt;
+    if (levelStick(sim, controls) && sim.speed > 72) settled += dt;
     else settled = 0;
     if (settled > 0.42) {
       recovery(false);
@@ -694,6 +686,15 @@ async function start() {
       camera.rotateX(bump * 0.75);
       return;
     }
+    if (cam === chase && !drag && running && !crash.active && lookedAt) {
+      lookedAt = Math.max(1e-6, lookedAt - realDt);
+      if (lookedAt <= 1e-6) {
+        // The shorter way round.
+        orbit = damp(T.MathUtils.euclideanModulo(orbit + Math.PI, 2 * Math.PI) - Math.PI, 0, GLIDE.rate, realDt);
+        lift = damp(lift, chase.lift, GLIDE.rate, realDt);
+        if (Math.abs(orbit) + Math.abs(lift - chase.lift) < 1e-3) lookedAt = 0;
+      }
+    }
     const framing =
       aircraft.craft?.frame ?? (cam === tail ? tailFrame : aircraft.cessna ? cessnaFrame : rustbornFrame);
     const dist = Math.max(started ? framing.flight : framing.preview, framing.width / camera.aspect);
@@ -849,6 +850,7 @@ async function start() {
       } else if (sim.speed < 15) route(place.restart);
       else startPower();
       trial = null;
+      lookedAt = GLIDE.wait;
       if (!rustbornViews.includes(cam)) {
         cam = chase;
         orbit = 0.36;
@@ -861,10 +863,12 @@ async function start() {
     },
     () => {
       $('lens').checked = true;
-      document.querySelector('[data-w="rainy"]').click();
+      if (place.open) $('waves').click();
+      document.querySelector(place.open ? '[data-w="stormy"]' : '[data-w="rainy"]').click();
       setCam(cockpit);
     },
   );
+  if (place.open) $('rainFlight').textContent = 'Cockpit in the storm';
   function close() {
     fx.endCompare();
     for (const id of ['sky', 'opts', 'start']) $(id).hidden = true;
@@ -894,6 +898,7 @@ async function start() {
     sim.vel.copy(prevForward).multiplyScalar(startSpeed()).add(air.mean);
     hoverStart();
     orbit = intro ? 0.23 : 0;
+    lookedAt = GLIDE.wait;
     lift = view ?? (intro ? 0.235 : 0.265);
     rays.reset();
     volume.resetHistory();
@@ -1042,6 +1047,7 @@ async function start() {
       cam = chase;
       volume.resetHistory();
     }
+    lookedAt = GLIDE.wait;
     orbit = drag.a - (dx * 5) / innerWidth;
     lift = clamp(drag.b + (dy * 3) / innerHeight, -1.15, 1.28);
   };
@@ -1206,6 +1212,13 @@ async function start() {
         controls.pitch = stickPitch;
         controls.roll = stickRoll;
         controls.power = throttle;
+        // A crash trial has to fly on as it was set up.
+        autoLevel(
+          sim,
+          STEP,
+          controls,
+          $('autoLevel').checked && !recovering && !trial && !aircraft.vehicle && !landing.grounded && !landing.assist,
+        );
         if (recovering) levelControls(STEP);
 
         if (canLand()) landing.prepare(controls);
@@ -1433,6 +1446,7 @@ async function start() {
     const visibleSun = solarBeam * (1 - 0.94 * shade);
     lab.begin();
     openSky?.update(w, animation, !running && !watching, camera, system.day.sunDir.y);
+    highClouds?.update(w, animation, !running && !watching, volume.uniforms.cloudBeam.value);
     tornado?.update(animation, storm > 0.5 && $('twister').checked, camera, system.day.lightDir, focus, active.vel, yaw, weather.windHeading);
     const image = rays.draw(
       scene,
@@ -1579,6 +1593,7 @@ async function start() {
     aircraft.dispose();
     openSky?.dispose();
     tornado?.dispose();
+    highClouds?.dispose();
     lab.stop();
     banks.dispose();
     rays.dispose();

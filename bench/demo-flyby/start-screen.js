@@ -10,7 +10,7 @@ export function createStartScreen($, {place, ground, fly, pause, close}) {
   const screen = $('start'),
     shell = parent !== window && parent.flybyMenu ? parent : null;
   const stopsOf = {
-    fly: () => Object.keys(place.routes).map($),
+    fly: () => [...Object.keys(place.routes).map($), ...(place.open ? [$('rainFlight')] : [])],
     drive: () => [...$('tourStops').children],
     walk: () => [...$('walkStops').children],
   };

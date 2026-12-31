@@ -12,6 +12,15 @@ const CONTRAST = 0.6, // largest change of the cloud threshold, in units of the 
   METRES_PER_RANK = 1030, // of the ranked field, as in light.js
   CLOSING = 600; // of the threshold above a flattened top, so that the field does not repeat its last slice
 const RESPONSE = 0.35; // per second, of a pattern to another weather
+// The regional banks of Universe (demo-earth/weather/variation.js): the clouds of any pattern gather in groups and arms
+// some 20 to 150 km wide, with gaps between them, so that there are shapes to see from every height. The same map holds
+// them, stretched over a wider area and turned.
+const BANKS = {
+  span: 470, // km, before they repeat
+  contrast: 0.85, // as CONTRAST
+  crowns: 0.4, // share of a tower's height that its bank decides
+  from: [9, 40], // km from the middle of the place, where the starts are, between which they set in
+};
 // The map bends slowly, so that its repeats never line up: km of shift, then radians per km along both axes.
 const BENDS = [
   [14, 0.0157, 0.0113, 0.0061, -0.0083],
@@ -20,13 +29,16 @@ const BENDS = [
 ];
 
 // Weights of: streets, cells (negative opens their centres), how much the height of the towers varies, a flattening of
-// all tops, and the share of the field that fills the gaps of a deck.
+// all tops, and the share of the field that fills the gaps of a deck. With a cover, in percent of the sky, the pattern is
+// a cloud of the library: one can pick it whatever the weather.
 export const PATTERNS = Object.freeze({
   scattered: {label: 'Scattered', weights: [0, 0, 1.3, 0, 0]},
-  streets: {label: 'Streets', weights: [1, 0, 0.8, 0, 0]},
-  open: {label: 'Open cells', weights: [0, -1, 0.6, 0, 0]},
-  closed: {label: 'Closed cells', weights: [0, 1, 0.3, 0.8, 0]},
-  sea: {label: 'Sea of clouds', weights: [0, 0.35, 0.5, 3.6, 0.46]},
+  fair: {label: 'Fair weather', weights: [0, 0, 1, 3.2, 0], cover: 26}, // cumulus humilis, tops some 500 m over the base
+  streets: {label: 'Trade-wind streets', weights: [1, 0, 0.8, 0, 0], cover: 30},
+  towers: {label: 'Towering cumulus', weights: [0, 0.5, 1.6, 0, 0], cover: 36}, // congestus in clusters, up to 3 km
+  open: {label: 'Open cells', weights: [0, -1, 0.6, 0, 0], cover: 42},
+  closed: {label: 'Closed cells', weights: [0, 1, 0.3, 0.8, 0], cover: 72},
+  sea: {label: 'Sea of clouds', weights: [0, 0.35, 0.5, 3.6, 0.46], cover: 100},
 });
 // The pattern each weather brings.
 const BY_WEATHER = {
@@ -94,11 +106,15 @@ function makePatterns(size, seed = 77) {
     ragged = noise(30),
     drift = [noise(9), noise(9)],
     stage = noise(11),
-    turret = noise(31);
+    turret = noise(31),
+    sweep = [noise(3), noise(3)],
+    curl = [noise(8), noise(8)],
+    masses = [noise(4), noise(9), noise(19), noise(41)];
   const total = size * size,
     streets = new Float32Array(total),
     rims = new Float32Array(total),
-    growth = new Float32Array(total);
+    growth = new Float32Array(total),
+    banks = new Float32Array(total);
   for (let j = 0; j < size; j++)
     for (let i = 0; i < size; i++) {
       const k = j * size + i,
@@ -122,9 +138,13 @@ function makePatterns(size, seed = 77) {
       }
       rims[k] = (second - first) * CELL_COLUMNS + 0.16 * ragged(u, v);
       growth[k] = stage(u, v) + 0.6 * turret(u, v);
+      // Drawn out and rolled up before they are read, as winds do with a front.
+      const a = u + 0.13 * sweep[0](u, v) + 0.035 * curl[0](u, v),
+        b = v + 0.13 * sweep[1](u, v) + 0.035 * curl[1](u, v);
+      masses.forEach((mass, octave) => (banks[k] += mass(a, b) * 0.58 ** octave));
     }
   const data = new Uint8Array(4 * total);
-  [streets, rims, growth].map(rank).forEach((channel, c) => {
+  [streets, rims, growth, banks].map(rank).forEach((channel, c) => {
     for (let k = 0; k < total; k++) data[4 * k + c] = channel[k];
   });
   return data;
@@ -144,7 +164,10 @@ vec2 patternAt(vec2 p,float lod){
 ${bendGLSL}
  q=vec2(dot(q,patternFrame.xy),dot(q,vec2(-patternFrame.y,patternFrame.x)))/${SPAN_KM}.;
  vec3 t=textureLod(patternMap,q,lod).rgb;
- return vec2(${METRES_PER_RANK}.*(${CONTRAST}*dot(t.rg-.5,pattern.xy)+patternFrame.z),1.+pattern.z*(1.-t.b)+pattern.w);
+ float bank=textureLod(patternMap,mat2(.8,.6,-.6,.8)*km/${BANKS.span}.,max(0.,lod-2.)).a-.5;
+ bank*=smoothstep(${float(BANKS.from[0])},${float(BANKS.from[1])},length(km));
+ return vec2(${METRES_PER_RANK}.*(${CONTRAST}*dot(t.rg-.5,pattern.xy)+${BANKS.contrast}*bank+patternFrame.z),
+   1.+pattern.z*(1.-clamp(t.b+${BANKS.crowns}*bank,0.,1.))+pattern.w);
 }
 // The threshold at a height, h from 0 at the base to 1 at the top of the layer.
 float patternCut(float cut,vec2 form,float h){return cut-form.x+${CLOSING}.*smoothstep(.9,1.04,form.y*h);}
@@ -210,8 +233,14 @@ export function createPatterns() {
       }
       const u = (a * frame.x + b * frame.y) / SPAN_KM,
         v = (b * frame.x - a * frame.y) / SPAN_KM;
-      const shift = CONTRAST * ((read(u, v, 0) - 0.5) * weights.x + (read(u, v, 1) - 0.5) * weights.y) + frame.z;
-      out.top = 1 + weights.z * (1 - read(u, v, 2)) + weights.w;
+      const bank =
+        (read((0.8 * kx - 0.6 * kz) / BANKS.span, (0.6 * kx + 0.8 * kz) / BANKS.span, 3) - 0.5) *
+        MathUtils.smoothstep(Math.hypot(kx, kz), ...BANKS.from);
+      const shift =
+        CONTRAST * ((read(u, v, 0) - 0.5) * weights.x + (read(u, v, 1) - 0.5) * weights.y) +
+        BANKS.contrast * bank +
+        frame.z;
+      out.top = 1 + weights.z * (1 - MathUtils.clamp(read(u, v, 2) + BANKS.crowns * bank, 0, 1)) + weights.w;
       out.cut = cut - METRES_PER_RANK * shift + CLOSING * MathUtils.smoothstep(out.top * h, 0.9, 1.04);
       return out;
     },

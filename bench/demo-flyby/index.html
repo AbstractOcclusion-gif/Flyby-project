@@ -192,7 +192,10 @@
           ><button data-w="stormy">Storm</button
           ><button data-w="snowy">Snow</button>
         </div>
-        <div data-open><h3>Cloud pattern</h3><div class="grid" id="patterns"></div></div>
+        <div data-open>
+          <h3>Low clouds</h3><div class="grid" id="patterns"></div>
+          <h3>High clouds</h3><div class="grid" id="highClouds"></div>
+        </div>
         <button data-coast id="showerStart">Harbour shower · Rooftop 01</button>
         <label data-coast>Harbour weather · W05<input type="checkbox" id="showerCheck" /></label>
         <p>
@@ -477,6 +480,7 @@
           shower. Land the helicopter and tap Stop engine to listen.
         </p>
         <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
+        <label>Auto level when the stick is released<input type="checkbox" id="autoLevel" checked /></label>
         <div class="row"><label for="feel">Plane stick sensitivity</label><output id="feelVal">40%</output></div>
         <input class="slider" type="range" min="20" max="100" value="40" step="5" id="feel" />
         <p id="stickGuide"></p>

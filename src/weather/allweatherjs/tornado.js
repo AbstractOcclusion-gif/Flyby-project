@@ -1,5 +1,5 @@
 // From AllWeatherJS by Max Liebscher, commit db00114 (MIT, see LICENSE): github.com/maxliebscher/AllWeatherJS
-// Changed: WebGL only, only the noise of its sky, and the march is exported.
+// Changed: WebGL only, only the noise of its sky, shadows on request, and the march is exported.
 import {
   BoxGeometry, Color, Data3DTexture, DataTexture, DoubleSide, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute,
   CylinderGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
@@ -255,7 +255,7 @@ function dustMask(noise) {
 
 /** A tornado on a scripted track. The host sets the time and owns the lights. */
 export async function createTornado({
-  scene, renderer, fields, debris = 520, detail = 1, density = 1,
+  scene, renderer, fields, shadows = true, debris = 520, detail = 1, density = 1,
   dustColor = 0x70624f, debrisColor = 0x4a3d30, ...shape
 } = {}) {
   if (!scene?.isObject3D || !renderer?.isWebGLRenderer) {
@@ -453,7 +453,7 @@ export async function createTornado({
     shade(state, air)
     cloud.visible = now.wind > 8
     scatter()
-    cast()
+    if (shadows) cast()
   }
 
   /** Copy a weather state and add the turning deck. With a position, also add

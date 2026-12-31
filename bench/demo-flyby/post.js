@@ -1,3 +1,4 @@
+import {place} from './place.js';
 import * as T from 'three';
 import {ORIGINAL, TONE_MAPS} from './looks.js';
 import {createLensFlare} from './lens-flare.js';
@@ -8,6 +9,14 @@ const shaftShader = sunRayShader({steps: 19, falloff: 0.94, sample: 'skyAt(uv)'}
 const SOFT_STEP = 0.0045; // of the picture's height: between two samples of the soft glow's blur
 // Share the kit's output transform and radial sun gather, with a small buffer
 // for both the bright pass and the rays. Keep the aircraft in native MSAA.
+// Over open sea the clouds fill the picture, and their small pixels show as squares. A bell curve over 4 x 4 of them, in four
+// readings between their centres.
+const spline = `vec4 smoothAt(sampler2D layer,vec2 size,vec2 cell,vec2 f){
+   vec2 g=1.-f,w0=g*g*g/6.,w1=2./3.-f*f*(2.-f)*.5,w3=f*f*f/6.,w2=1.-w0-w1-w3,low=w0+w1,high=w2+w3;
+   vec2 a=(cell-.5+w1/low)/size,b=(cell+1.5+w3/high)/size;
+   return low.y*(low.x*textureLod(layer,a,0.)+high.x*textureLod(layer,vec2(b.x,a.y),0.))+
+     high.y*(low.x*textureLod(layer,vec2(a.x,b.y),0.)+high.x*textureLod(layer,b,0.));
+ }`;
 export function createFlightPost(renderer, filter = null) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
   // For softGlow: the glow on its way through the blur.
@@ -111,9 +120,11 @@ export function createFlightPost(renderer, filter = null) {
    float contrast=dot(gap,gap);
    if(contrast>OUTLINE_CONTRAST)farShare=clamp(dot(textureLod(tDiffuse,uv,0.).rgb-object,gap)/contrast,0.,1.);
  }
+ ${place.open ? spline : ''}
  vec4 layerAt(sampler2D layer,vec2 uv){
    vec2 size=vec2(textureSize(layer,0)),at=uv*size-.5,cell=floor(at),f=at-cell;
    float here=metresAt(uv),total=0.;
+   ${place.open ? 'if(here>LAYER_NEAR.y)return smoothAt(layer,size,cell,f);' : ''}
    vec4 sum=vec4(0.);
    for(int k=0;k<4;k++){
      vec2 corner=vec2(k&1,k>>1),centre=(clamp(cell+corner,vec2(0.),size-1.)+.5)/size;
