@@ -27,13 +27,7 @@ const AIR = {clear: 0.0000105, clearTop: 8000, haze: 0.000026, hazeTop: 1200, fr
 const SCATTERS = [0.045, 0.105, 0.25],
   LEVEL_AIR = 35,
   HAZE_TOP = 3500; // m
-// The base is torn round the eye. A flat one thins out evenly, and first where the view through it is shortest: from inside
-// it opened as a round hole straight below. Further off it stays flat: tears there are finer than the steps of a ray, and
-// came and went from frame to frame. lift: share of the layer that the highest gaps reach. fair: of that where hardly
-// any cloud is, since fair clouds have flat bases. full: cover, from which on it grows and is whole. edge: over which the
-// base fades. sizes: m of the three noises, and the range of them that is used. within: m, over which the tears end.
-// look: m across which a sample is seen, for each metre away.
-const BASE = {lift: 0.21, fair: 0.24, full: [0.2, 0.55], edge: 0.062, sizes: [1900, 530, 170], from: 0.36, to: 0.64, within: [1200, 3000], look: 0.012};
+const BASE_EDGE = 0.062; // share of the layer over which the flat base fades in, as in cumulus-march.js
 // Sea fog lies on the water, with clear air over it. Nothing but the haze of the front draws it: the banks of fog.js follow
 // valleys. thickness: per metre at the water, for some 250 m of view. top: m, over which it thins out e times. near: the
 // same thickness for the aircraft, by the host's fog convention.
@@ -80,16 +74,6 @@ float unevenTop(vec3 eye,vec3 dir){
   +.7*shown.y*(textureLod(eddy,vec3(p.y,900.,p.x)/${f(FOG_SWELL[1])},0.).w-.5);
  return veilTop*mix(1.,mix(.45,1.8,smoothstep(.2,.8,swell)),over);
 }
-float tornBase(vec3 p,float h,float at){
- float near=1.-smoothstep(${f(BASE.within[0])},${f(BASE.within[1])},at);
- if(near<=0.||h>${f(BASE.lift + BASE.edge)})return smoothstep(0.,${f(BASE.edge)},h);
- // Tears smaller than the look at them, m, would leave grain.
- vec3 fine=vec3(.5,.32,.18)*(1.-smoothstep(vec3(.12),vec3(.35),at*${f(BASE.look)}/vec3(${f(BASE.sizes[0])},${f(BASE.sizes[1])},${f(BASE.sizes[2])})));
- float torn=.5+fine.x*(textureLod(eddy,p/${f(BASE.sizes[0])},0.).w-.5)+fine.y*(textureLod(eddy,p.zxy/${f(BASE.sizes[1])},0.).w-.5);
- if(fine.z>0.)torn+=fine.z*(textureLod(eddy,p/${f(BASE.sizes[2])},0.).w-.5);
- float lift=${f(BASE.lift)}*near*mix(${f(BASE.fair)},1.,smoothstep(${f(BASE.full[0])},${f(BASE.full[1])},amount))*smoothstep(${f(BASE.from)},${f(BASE.to)},torn);
- return smoothstep(lift,lift+${f(BASE.edge)},h);
-}
 // Where a ray meets a height above the round sea: y0+dy*t+bend*t*t=0. x>y: never.
 vec2 crossings(float bend,float dy,float y0){
  float d=dy*dy-4.*bend*y0;
@@ -99,24 +83,24 @@ vec2 crossings(float bend,float dy,float y0){
  float a=q/bend,b=y0/q;
  return vec2(min(a,b),max(a,b));
 }
-// The stretches of a ray inside the cloud layer past a distance: down through it, then up again beyond the lowest point.
-void farStretches(float y,vec3 dir,float bend,float from,out vec2 first,out vec2 second){
+// The stretches of a ray inside the cloud layer between two distances: down through it, then up again beyond the lowest point.
+void farStretches(float y,vec3 dir,float bend,float from,float until,out vec2 first,out vec2 second){
  first=second=vec2(1.,-1.);
  vec2 top=crossings(bend,dir.y,y-uCloudBottom-uCloudThickness*patternFrame.w);
  if(top.x>top.y||top.y<=from)return;
  vec2 base=crossings(bend,dir.y,y-uCloudBottom),sea=crossings(bend,dir.y,y);
  bool under=base.x<=base.y;
- first=vec2(max(from,top.x),min(farReach,under?base.x:top.y));
+ first=vec2(max(from,top.x),min(until,under?base.x:top.y));
  // The sea hides what rises behind it.
- if(under&&!(sea.x<=sea.y&&sea.x>0.))second=vec2(max(from,base.y),min(farReach,top.y));
+ if(under&&!(sea.x<=sea.y&&sea.x>0.))second=vec2(max(from,base.y),min(until,top.y));
 }
 `;
 const farMarch = `
  // The far clouds. If the near march ran out of steps, they begin where it stopped.
  bool stopped=t<min(end,${f(NEAR)})&&trans>=transCut;
  float farFrom=stopped?max(t,600.):${f(NEAR)};
- if(trans>=transCut&&openView&&uCloudDensity>0.&&amount>0.){
-  farStretches(eye.y,dir,bend,farFrom,stretchA,stretchB);
+ if(trans>=transCut&&(openView||stopped)&&uCloudDensity>0.&&amount>0.){
+  farStretches(eye.y,dir,bend,farFrom,seenTo,stretchA,stretchB);
   float lenA=max(0.,stretchA.y-stretchA.x),lenB=max(0.,stretchB.y-stretchB.x),along=0.,all=lenA+lenB;
   for(int i=0;i<${FAR_STEPS};i++){
    if(along>=all||trans<transCut||float(i)>=farSteps)break;
@@ -144,7 +128,7 @@ const farMarch = `
    vec2 weatherCell=textureLod(tCloudWeather,(p.xz+uCloudOffset*.4)/uCloudMapScale,0.).rg;
    float d=c.r*1030.-720.-cutHere+(weatherCell.r-.5)*106.+(weatherCell.g-.4)*100.*smoothstep(.52,.9,h);
    float soft=${f(SOFTEN)}*lod;
-   float mass=smoothstep(-38.-soft,109.+soft,d)*smoothstep(0.,${f(BASE.edge)},h)*(1.-smoothstep(.95,1.,h));
+   float mass=smoothstep(-38.-soft,109.+soft,d)*smoothstep(0.,${f(BASE_EDGE)},h)*(1.-smoothstep(.95,1.,h));
    if(mass<.002)continue;
    float inward=${f(SUNK)}*soft;
    vec4 shadeRank=textureLod(shadeGrid,vec3(p.xz/span+.5,shown),max(0.,lod-1.))*1030.-720.-cutHere+inward;
@@ -188,15 +172,16 @@ function reachOut(source) {
     sunOpen=max(sunOpen,fromTop.x);
     skyOpen=max(skyOpen,fromTop.y);`,
   );
-  patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*(d>-38.?tornBase(p,h,at):0.)');
   // A ray that misses the near layer may still meet the far one.
   patch(
     ' float visible=depth>=infinityDepth?range:min(range,length(ray));',
     ` float visible=depth>=infinityDepth?range:min(range,length(ray));
  float bend=max(1e-12,.5*dot(dir.xz,dir.xz)/${f(EARTH_RADIUS)});
- bool openView=depth>=infinityDepth||length(ray)>${f(NEAR)};
+ // The island hides the clouds behind it.
+ float seenTo=depth>=infinityDepth?farReach:min(farReach,length(ray));
+ bool openView=seenTo>${f(NEAR)};
  vec2 stretchA=vec2(1.,-1.),stretchB=stretchA;
- if(openView)farStretches(eye.y,dir,bend,${f(NEAR)},stretchA,stretchB);
+ if(openView)farStretches(eye.y,dir,bend,${f(NEAR)},seenTo,stretchA,stretchB);
  bool distant=stretchA.y>stretchA.x||stretchB.y>stretchB.x;`,
   );
   patch('if(end<=t ||', 'if((end<=t&&!distant) ||');
