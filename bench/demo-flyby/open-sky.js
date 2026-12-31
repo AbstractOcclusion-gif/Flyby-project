@@ -27,6 +27,10 @@ const AIR = {clear: 0.0000105, clearTop: 8000, haze: 0.000026, hazeTop: 1200, fr
 const SCATTERS = [0.045, 0.105, 0.25],
   LEVEL_AIR = 35,
   HAZE_TOP = 3500; // m
+// The base is torn. A flat one thins out evenly, and first where the view through it is shortest: from inside it opened
+// as a round hole straight below. lift: share of the layer that its highest gaps reach. edge: over which it fades. sizes:
+// m of the three noises, and the range of them that is used.
+const BASE = {lift: 0.17, edge: 0.05, sizes: [1900, 530, 170], from: 0.36, to: 0.64};
 const TOP_LIGHT = [150, 260]; // m into a cloud from the height where all tops end, that dim the sun and the sky e times
 const STARS = [16000, 42000]; // m of height, between which they come out by day
 
@@ -54,6 +58,13 @@ ${airGLSL}
 vec2 openTop(float h,float top){
  float under=max(0.,1./top-h)*uCloudThickness;
  return exp(-under/vec2(${f(TOP_LIGHT[0])}*max(.2,sunDirection.y),${f(TOP_LIGHT[1])}));
+}
+float tornBase(vec3 p,float h){
+ if(h>${f(BASE.lift + BASE.edge)})return 1.;
+ float torn=.5*textureLod(eddy,vec3(p.xz/${f(BASE.sizes[0])},.37),0.).w+.32*textureLod(eddy,vec3(p.zx/${f(BASE.sizes[1])},.71),0.).w
+  +.18*textureLod(eddy,p/${f(BASE.sizes[2])},0.).w;
+ float lift=${f(BASE.lift)}*smoothstep(${f(BASE.from)},${f(BASE.to)},torn);
+ return smoothstep(lift,lift+${f(BASE.edge)},h);
 }
 // Where a ray meets a height above the round sea: y0+dy*t+bend*t*t=0. x>y: never.
 vec2 crossings(float bend,float dy,float y0){
@@ -109,7 +120,7 @@ const farMarch = `
    vec2 weatherCell=textureLod(tCloudWeather,(p.xz+uCloudOffset*.4)/uCloudMapScale,0.).rg;
    float d=c.r*1030.-720.-cutHere+(weatherCell.r-.5)*106.+(weatherCell.g-.4)*100.*smoothstep(.52,.9,h);
    float soft=${f(SOFTEN)}*lod;
-   float mass=smoothstep(-38.-soft,109.+soft,d)*smoothstep(0.,.062,h)*(1.-smoothstep(.95,1.,h));
+   float mass=smoothstep(-38.-soft,109.+soft,d)*tornBase(p,h)*(1.-smoothstep(.95,1.,h));
    if(mass<.002)continue;
    float inward=${f(SUNK)}*soft;
    vec4 shadeRank=textureLod(shadeGrid,vec3(p.xz/span+.5,shown),max(0.,lod-1.))*1030.-720.-cutHere+inward;
@@ -153,6 +164,7 @@ function reachOut(source) {
     sunOpen=max(sunOpen,fromTop.x);
     skyOpen=max(skyOpen,fromTop.y);`,
   );
+  patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*tornBase(p,h)');
   // A ray that misses the near layer may still meet the far one.
   patch(
     ' float visible=depth>=infinityDepth?range:min(range,length(ray));',
