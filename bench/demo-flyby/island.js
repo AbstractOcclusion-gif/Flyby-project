@@ -3,7 +3,8 @@
 import * as T from 'three';
 import {configureTexture, createDataTexture} from '../../src/core/data-texture.js';
 import {loadPacked} from './coast.js';
-import {ISLAND, SHADE, SHORE_MAP, castShade, isleShadeGLSL} from './isle.js';
+import {GROUND_LAYER, loadGroundColours} from './ground-detail.js';
+import {ISLAND, SAND, SHADE, SHORE_MAP, beachGLSL, castShade, isleShadeGLSL} from './isle.js';
 import {dropGLSL, openAboveGLSL} from './open-sea.js';
 import {airGLSL} from './open-sky.js';
 import {lighting} from './terrain-view.js';
@@ -17,6 +18,9 @@ const TILES = 16, // along a side
 const TURN = 0.006; // radians that the sun goes before its shadow is cast again
 const DECK = [900, 1700]; // m, between which the ground rises out of the clouds and their shadow
 const TREELINE = [760, 1250]; // m
+// The ground photos of Collioure give their grain to the colours below. tile: m of one repeat. far: how much larger the
+// second copy is that breaks the repeats, its turn in radians, and the share of its light and dark.
+const SKIN = {tile: {grass: 9, dry: 11, gravel: 7, rock: 34}, far: 8.3, turn: 0.65, share: 0.85, wall: 1.15}; // wall: slope from which rock is seen from its side
 
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
 
@@ -63,13 +67,24 @@ light = replace(light, 'vec3 illuminate(', `${airGLSL}\n${isleShadeGLSL}\n${open
 const fragmentShader = `
 varying vec3 site;
 uniform sampler2D ground; // slope x and z, openness to the sky, valleys. 1 in the last: a lake
-uniform float clock;
+uniform float clock,isleSea;
 ${light}
 float grain(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  vec4 h=fract(sin(vec4(i.x+i.y*57.,i.x+1.+i.y*57.,i.x+(i.y+1.)*57.,i.x+1.+(i.y+1.)*57.))*43758.5453);
  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
 }
+uniform highp sampler2DArray groundMaps;
+uniform vec3 groundMean[5];
+vec2 siteDx,siteDy;
+// The light and dark of a ground photo, 1 on the whole. Its smaller copies fade to 1 by themselves.
+vec3 skin(int layer,vec2 p,vec2 dx,vec2 dy,float tile){
+ const mat2 turned=mat2(${[Math.cos(SKIN.turn), Math.sin(SKIN.turn), -Math.sin(SKIN.turn), Math.cos(SKIN.turn)].map((x) => f(x / SKIN.far)).join(',')});
+ p/=tile;dx/=tile;dy/=tile;
+ vec3 near=textureGrad(groundMaps,vec3(p,float(layer)),dx,dy).rgb,far=textureGrad(groundMaps,vec3(turned*p,float(layer)),turned*dx,turned*dy).rgb;
+ return near/groundMean[layer]*mix(vec3(1.),far/groundMean[layer],${f(SKIN.share)});
+}
+${beachGLSL}
 void main(){
  if(site.y<${f(SUNK)})discard;
  vec4 g=texture2D(ground,(site.xz-vec2(${f(ISLAND.x)},${f(ISLAND.z)}))/${f(ISLAND.span)}+.5);
@@ -92,7 +107,7 @@ void main(){
  float crowns=.5*mid+.5*small;
  vec3 wood=mix(vec3(.017,.042,.014),vec3(.046,.088,.026),crowns)*(.8+.4*fine);
  vec3 heath=mix(vec3(.092,.098,.045),vec3(.120,.088,.058),wide)*(.75+.5*small);
- vec3 lava=mix(vec3(.034,.032,.033),vec3(.092,.071,.058),.55*wide+.45*small)*(.8+.4*fine);
+ vec3 lava=mix(vec3(.068,.055,.043),vec3(.165,.122,.084),.55*wide+.45*small);
  float farmed=(1.-smoothstep(300.,520.,site.y+190.*(wide-.5)))*(1.-smoothstep(.22,.42,steep));
  float wooded=max(smoothstep(.34,.62,g.w+.5*(wide-.5)+.25*(mid-.5)),smoothstep(.24,.48,steep));
  wooded=max(wooded*(1.-farmed*.55),hedge*farmed);
@@ -101,10 +116,27 @@ void main(){
  float bare=smoothstep(.72,1.12,steep+.5*(small-.5)+.35*(mid-.5)+.25*high);
  bare=max(bare,smoothstep(1500.,1900.,site.y+160.*(mid-.5))*.8);
  base=mix(base,lava,bare);
- // Black sand and boulders above the water, wet at its edge.
- float beach=1.-smoothstep(3.,9.,site.y+5.*(mid-.5));
- base=mix(base,mix(vec3(.043,.040,.038),vec3(.074,.066,.058),small),beach);
- base*=1.-.45*(1.-smoothstep(.4,2.2,site.y));
+ // Pale sand where the shore lies open, dry grass behind it; dark rocks at the water elsewhere.
+ float open=openBeach(site.xz),up=site.y+3.*(mid-.5)+26.*max(0.,steep-.24);
+ float beach=open*(1.-smoothstep(10.,16.,up));
+ float dune=open*smoothstep(9.,15.,up)*(1.-smoothstep(18.,34.,up));
+ bare=max(bare,(1.-open)*(1.-smoothstep(4.,8.,up)));
+ base=mix(base,lava,(1.-open)*(1.-smoothstep(4.,8.,up)));
+ base=mix(base,vec3(.165,.140,.066),dune*.8);
+ base=mix(base,${SAND.dry},beach);
+ // Each ground its own grain, read only where it shows.
+ siteDx=dFdx(site.xz);siteDy=dFdy(site.xz);
+ float rock=bare*(1.-beach),dry=max(dune,high)*(1.-beach)*(1.-bare),green=(1.-beach)*(1.-bare)*(1.-max(dune,high));
+ vec3 grainy=vec3(0.),side=abs(vec3(s.x,s.y,0.));
+ vec3 wallDx=dFdx(site),wallDy=dFdy(site);
+ if(beach>.02)grainy+=beach*skin(${GROUND_LAYER.gravel},site.xz,siteDx,siteDy,${f(SKIN.tile.gravel)});
+ if(rock>.02)grainy+=rock*(steep<${f(SKIN.wall)}?skin(${GROUND_LAYER.rock},site.xz,siteDx,siteDy,${f(SKIN.tile.rock)})
+  :side.x>side.y?skin(${GROUND_LAYER.rock},site.zy,wallDx.zy,wallDy.zy,${f(SKIN.tile.rock)}):skin(${GROUND_LAYER.rock},site.xy,wallDx.xy,wallDy.xy,${f(SKIN.tile.rock)}));
+ if(dry>.02)grainy+=dry*skin(${GROUND_LAYER.dry},site.xz,siteDx,siteDy,${f(SKIN.tile.dry)});
+ if(green>.02)grainy+=green*skin(${GROUND_LAYER.grass},site.xz,siteDx,siteDy,${f(SKIN.tile.grass)});
+ base*=mix(clamp(grainy/max(.05,step(.02,beach)*beach+step(.02,rock)*rock+step(.02,dry)*dry+step(.02,green)*green),.25,2.4),vec3(1.),lake);
+ // Dark and wet as far as the waves run up.
+ base*=1.-.5*(1.-smoothstep(.5,1.4+.45*isleSea,site.y+(mid-.5)));
  base=mix(base,mix(vec3(.006,.030,.036),vec3(.012,.045,.040),wide),lake);
  n=normalize(mix(n,vec3(0.,1.,0.),lake));
  vec3 lakeLight=vec3(0.);
@@ -124,7 +156,8 @@ void main(){
 
 // water: the uniforms of the sea, which carry the light, the clouds and the wind.
 export async function createIsland(scene, water, url) {
-  const land = decodeIsland(await loadPacked(url)),
+  const [packedLand, photos] = await Promise.all([loadPacked(url), loadGroundColours()]);
+  const land = decodeIsland(packedLand),
     n = ISLAND.size;
   const ground = createDataTexture(land.maps, n, n, {filter: 'mipmap'});
   configureTexture(ground, {filter: 'mipmap', anisotropy: 4});
@@ -156,7 +189,7 @@ export async function createIsland(scene, water, url) {
   const material = new T.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: Object.assign(Object.create(null), water, {ground: {value: ground}}),
+    uniforms: Object.assign(Object.create(null), water, {ground: {value: ground}, groundMaps: {value: photos.colours}, groundMean: {value: photos.means}}),
   });
   const group = new T.Group();
   scene.add(group);
@@ -191,7 +224,7 @@ export async function createIsland(scene, water, url) {
     dispose() {
       group.removeFromParent();
       for (const tile of tiles) for (const shape of tile.shapes) shape?.dispose();
-      for (const texture of [ground, shade, water.shoreMap.value]) texture.dispose();
+      for (const texture of [ground, shade, photos.colours, water.shoreMap.value]) texture.dispose();
       material.dispose();
     },
   };

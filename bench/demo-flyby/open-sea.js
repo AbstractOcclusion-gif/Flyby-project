@@ -4,7 +4,7 @@ import {createBuildings} from './buildings.js';
 import {patternGLSL} from './cloud-patterns.js';
 import {airGLSL, EARTH_RADIUS} from './open-sky.js';
 import {makeSeabed} from './seabed.js';
-import {isleShadeGLSL} from './isle.js';
+import {SAND, beachGLSL, isleShadeGLSL} from './isle.js';
 import {stormGLSL} from './storm-sea.js';
 
 const BED = -4000, // m, far under any wave
@@ -44,13 +44,14 @@ float shoreFoam(vec4 bed,vec2 p,float range,float footprint,vec2 chop,float lace
  }
  return foam;
 }
+${beachGLSL}
 vec3 shallows(vec3 original,vec3 site,vec3 eye,vec3 normal,float pixel,float range,
               float shore,float fresnel,vec3 skyLight,float day,sampler2D pattern,out float bottomDepth){
  bottomDepth=-1.;
  float deep=max(0.,isleDepth(site.xz));
  if(deep>50.)return original;
- // Black sand and lava under clear water.
- vec3 bottom=mix(vec3(.012,.23,.235),vec3(.105,.115,.085),exp(-deep/1.6));
+ // Sand or dark rocks under clear water.
+ vec3 bottom=mix(vec3(.012,.23,.235),mix(${SAND.rocks},${SAND.bed},openBeach(site.xz)),exp(-deep/2.4));
  return mix(original,bottom*(.22+.95*day),.88*exp(-deep/11.)*(1.-fresnel));
 }`;
 // What the clouds let through, for the sea and the island.

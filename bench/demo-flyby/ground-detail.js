@@ -262,19 +262,21 @@ function mean(image) {
   return sum.divideScalar(pixels.length / 4);
 }
 
-export async function loadGroundDetail() {
-  const loader = new T.TextureLoader();
-  const [insets, maps, materials] = await Promise.all([
-    loadInsets(loader),
-    Promise.all([...MAPS, ...RIVERBED].map((url) => loader.loadAsync(url.href ?? url))),
-    loadMaterials(),
-  ]);
+// The colour maps in one array, in the order of GROUND_LAYER, and the mean colour of each.
+export async function loadGroundColours(loader = new T.TextureLoader()) {
+  const maps = await Promise.all([...MAPS, ...RIVERBED].map((url) => loader.loadAsync(url.href ?? url)));
   const colours = colourArray(
     maps.map((m) => m.image),
     DETAIL.anisotropy,
   );
   const means = maps.slice(0, MAPS.length).map((m) => mean(m.image));
   for (const m of maps) m.dispose();
+  return {colours, means};
+}
+
+export async function loadGroundDetail() {
+  const loader = new T.TextureLoader();
+  const [insets, {colours, means}, materials] = await Promise.all([loadInsets(loader), loadGroundColours(loader), loadMaterials()]);
   const on = {value: 1};
   return {
     glsl,

@@ -18,6 +18,8 @@ const SEA = {calm: [0.3, 0.5, 22], lee: [6000, 5000, 0.8]};
 const SHADE_SPAN = 2; // the shadow map reaches past the shores by this much
 const SHADE_SOFT = [-25, 45]; // m above the shadow's top
 
+// Sand above and under the water, linear colours. It lies on some stretches of the shore, m across.
+export const SAND = {dry: 'vec3(.46,.36,.225)', bed: 'vec3(.33,.30,.20)', rocks: 'vec3(.105,.115,.085)', stretch: 1500};
 const f = (x) => (Number.isInteger(x) ? x + '.' : x.toFixed(6));
 export const isleUniforms = () => ({shoreMap: {value: null}, isleShade: {value: null}, isleSea: {value: 0}});
 // Needs uSurfWindDirXZ. isleDepth: m of water over the ground, below 0 on land.
@@ -36,6 +38,12 @@ float isleLee(vec2 p){
 }
 float isleCalm(vec2 p){
  return mix(${SEA.calm.map(f)[0]},1.,smoothstep(${f(SEA.calm[1])},${f(SEA.calm[2])},isleDepth(p)))*(1.-isleLee(p));
+}`;
+// Share of sand on the shore of a place, 0 or 1 but for a few steps between. For the island and the water over it alike.
+export const beachGLSL = `
+float openBeach(vec2 p){
+ p=p*${(2 * Math.PI / SAND.stretch).toFixed(8)};
+ return smoothstep(-.95,-.45,sin(p.x+1.3*sin(p.y*.7+1.))+sin(p.y*1.1+1.7*sin(p.x*.6)));
 }`;
 export const isleShadeGLSL = `
 uniform sampler2D isleShade; // m, the top of the island's shadow

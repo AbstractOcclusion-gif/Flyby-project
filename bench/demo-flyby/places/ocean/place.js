@@ -20,6 +20,7 @@ export const place = {
   routes: {
     island: [-9300, 1450, 3200, 0.74, 0.3],
     shore: [-27796, 110, -3494, -2.37, 0.3],
+    beach: [-22101, 38, 1146, 1.29, 0.3],
     among: [-4918, 1750, 2520, 2.88, 0.3],
     waves: [600, 60, 900, 0.4],
     under: [-2200, 480, 1500, 1.2, 0.2],
@@ -31,6 +32,7 @@ export const place = {
   labels: {
     island: 'The island',
     shore: 'Along its shore · 110 m',
+    beach: 'Low over its beach · 38 m',
     among: 'Among the clouds',
     waves: 'Over the waves · 60 m',
     under: 'Under the clouds',
