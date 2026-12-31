@@ -8,7 +8,7 @@ import {createPatterns, layOut} from './cloud-patterns.js';
 export const EARTH_RADIUS = 6371000; // m
 const NEAR = 8400; // m from the eye, where the near march begins to hand over. It ends at MARCH_RANGE (cumulus-march.js)
 const FAR_STEPS = 28; // at the finest quality
-const FAR_SHARE = [0.5, 0.57, 0.64, 0.72, 0.86, 1, 1]; // of them, for each level of flightBudget
+const FAR_SHARE = [0.64, 0.64, 0.68, 0.72, 0.86, 1, 1]; // of them, for each level of flightBudget. Under 18 steps far clouds flicker
 // How far clouds are followed, m, from the waves and from high up: beyond, the air hides them.
 const REACH = {low: 90000, high: 700000, from: 400, to: 25000};
 export const HIT_RANGE = REACH.high; // m, the unit of the distance kept for the reprojection
@@ -98,7 +98,7 @@ void farStretches(float y,vec3 dir,float bend,float from,float until,out vec2 fi
 const farMarch = `
  // The far clouds. If the near march ran out of steps, they begin where it stopped.
  bool stopped=t<min(end,${f(NEAR)})&&trans>=transCut;
- float farFrom=stopped?max(t,600.):${f(NEAR)};
+ float farFrom=stopped?t:${f(NEAR)};
  if(trans>=transCut&&(openView||stopped)&&uCloudDensity>0.&&amount>0.){
   farStretches(eye.y,dir,bend,farFrom,seenTo,stretchA,stretchB);
   float lenA=max(0.,stretchA.y-stretchA.x),lenB=max(0.,stretchB.y-stretchB.x),along=0.,all=lenA+lenB;
