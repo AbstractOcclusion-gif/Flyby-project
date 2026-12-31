@@ -73,7 +73,10 @@ vec4 cloudLayerAt(vec2 uv, float depth) {
 // Cloud close to the eye hides the air behind it: its shafts, fog bank and rainbow are not worth drawing.
 bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
 
-const CAMERA_CUT = 65; // metres between frames
+const CAMERA_CUT = 400; // metres between frames: a jump, not a flight
+// Way of the camera in a frame against the distance of a cloud: from the first on it keeps less of the frames before, from
+// the second on next to none. Close by and fast they show another side of it, and smear more than they smooth.
+const PASSING = {from: 0.003, to: 0.02, let: 0.9};
 const CACHED_CLAMP = {expansion: 0.18, margin: 0.0008};
 // cumulus.settleFar = [from, to] in metres: clouds in between go over to a steadier blend. A distant step is longer than
 // a cloud, so each frame meets others of them, while the way of the camera hardly moves them on the screen.
@@ -250,6 +253,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     layerNow: {value: target.texture},
     hitNow: {value: target.textures[1]},
     motion: {value: new THREE.Vector3()},
+    moved: {value: 0},
     layerBefore: {value: null},
     layerSize: {value: layerSize},
     inverseProjection: uniforms.inverseProjection,
@@ -278,6 +282,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    #ifdef CACHED_CLOUDS
    uniform highp sampler2D hitNow;
    uniform vec3 motion;
+   uniform float moved; // m, the way of the camera since the last frame
    #endif
    uniform vec2 layerSize;
    uniform mat4 inverseProjection, cameraWorld, viewProjectionBefore;
@@ -286,9 +291,13 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
    void main() {
     vec4 now = texture2D(layerNow, screenUV), low = now, high = now, mean = vec4(0.0);
+    float nearest = 1.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
      vec4 beside = texture2D(layerNow, screenUV + vec2(float(x), float(y)) / layerSize);
      low = min(low, beside); high = max(high, beside);
+     #ifdef CACHED_CLOUDS
+     nearest = min(nearest, texture2D(hitNow, screenUV + vec2(float(x), float(y)) / layerSize).r);
+     #endif
      mean += beside * float((2 - abs(x)) * (2 - abs(y))) / 16.0;
     }
     // Where this pixel's cloud was last frame: the point where its ray enters the layer, or a little way out along
@@ -297,7 +306,9 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec3 direction = normalize(mat3(cameraWorld) * (view.xyz / view.w));
     vec3 origin = cameraWorld[3].xyz;
     #ifdef CACHED_CLOUDS
-    float distanceNow = texture2D(hitNow, screenUV).r * CLOUD_RANGE;
+    // A gap has no distance of its own. Beside a cloud it moves with that cloud: taken for the far sky, it kept the frames
+    // before for long, and at speed the holes stayed filled with what had already gone by.
+    float distanceNow = nearest * CLOUD_RANGE;
     float settled = 0.0;
     #ifdef SETTLE_FAR
     settled = smoothstep(SETTLE_FAR, distanceNow);
@@ -312,10 +323,12 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec2 beforeUV = before.xy / before.w * .5 + .5;
     if (kept <= 0.0 || before.w <= 0.0 || any(lessThan(beforeUV, vec2(0.0))) || any(greaterThan(beforeUV, vec2(1.0)))) { gl_FragColor = now; return; }
     #ifndef CACHED_CLOUDS
-    const float settled = 0.0;
+    const float settled = 0.0, passing = 0.0;
+    #else
+    float passing = ${PASSING.let.toFixed(2)} * smoothstep(${PASSING.from.toFixed(4)}, ${PASSING.to.toFixed(4)}, moved / max(18., distanceNow));
     #endif
     vec4 margin = (high - low) * mix(${(cumulus ? CACHED_CLAMP.expansion : CLAMP_EXPANSION).toFixed(3)}, ${SETTLE.expansion.toFixed(2)}, settled) + ${(cumulus ? CACHED_CLAMP.margin : CLAMP_MARGIN).toFixed(4)};
-    gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), mix(kept, max(kept, ${SETTLE.kept.toFixed(2)}), settled));
+    gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), mix(kept, max(kept, ${SETTLE.kept.toFixed(2)}), settled) * (1.0 - passing));
    }`,
   });
   let output = target.texture;
@@ -340,6 +353,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
         blendUniforms.motion.value.set(wind.x - lastWind.x, 0, wind.y - lastWind.y);
         if (eye.distanceToSquared(lastEye) > CAMERA_CUT ** 2 || revision !== cumulus.revision) history.valid = false;
         revision = cumulus.revision;
+        blendUniforms.moved.value = eye.distanceTo(lastEye);
         lastEye.copy(eye);
         lastWind.copy(wind);
       }

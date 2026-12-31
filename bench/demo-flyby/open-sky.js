@@ -179,7 +179,7 @@ function reachOut(source) {
   patch(' // Store the extinction-weighted depth', farMarch + ' // Store the extinction-weighted depth');
   patch(
     'hit=vec4(mix(range,moment/max(.001,1.-trans),smoothstep(.0,.2,1.-trans))/range,0.,0.,1.);',
-    `hit=vec4(mix(${f(HIT_RANGE)},moment/max(.001,1.-trans),smoothstep(.0,.2,1.-trans))/${f(HIT_RANGE)},0.,0.,1.);`,
+    `hit=vec4(mix(${f(HIT_RANGE)},moment/max(.001,1.-trans),smoothstep(.001,.01,1.-trans))/${f(HIT_RANGE)},0.,0.,1.);`, // thin cloud too has its own distance
   );
   patch('hit.r=mix(hit.r,rainDepth/range,weight);', `hit.r=mix(hit.r,rainDepth/${f(HIT_RANGE)},weight);`);
   return source;
