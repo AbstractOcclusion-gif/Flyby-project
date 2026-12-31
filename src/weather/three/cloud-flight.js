@@ -75,6 +75,9 @@ bool cloudHidesAir(vec4 clouds) { return clouds.a <= 0.0; }`;
 
 const CAMERA_CUT = 65; // metres between frames
 const CACHED_CLAMP = {expansion: 0.18, margin: 0.0008};
+// cumulus.settleFar = [from, to] in metres: clouds in between go over to a steadier blend. A distant step is longer than
+// a cloud, so each frame meets others of them, while the way of the camera hardly moves them on the screen.
+const SETTLE = {near: 0.35, far: 0.55, kept: 0.94, expansion: 0.6}; // share of the 3 x 3 mean, near and far; then for the far ones
 
 // cloudUniforms, lightUniforms: the sky's (DynamicSky.cloudUniforms / .lightUniforms). skyUniforms: the capture without
 // the cloud layer and its fade ({tDynamicSky, tDynamicSkyPrev, uDynamicSkyBlend, uEnvI}): the sky's light on the clouds.
@@ -258,7 +261,13 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
   };
   const blend = new THREE.ShaderMaterial({
     uniforms: blendUniforms,
-    defines: cumulus ? {CACHED_CLOUDS: 1, CLOUD_RANGE: cumulus.maxDistance.toFixed(1)} : {},
+    defines: cumulus
+      ? {
+          CACHED_CLOUDS: 1,
+          CLOUD_RANGE: cumulus.maxDistance.toFixed(1),
+          ...(cumulus.settleFar && {SETTLE_FAR: cumulus.settleFar.map((m) => m.toFixed(1)).join(',')}),
+        }
+      : {},
     depthTest: false,
     depthWrite: false,
     vertexShader: `varying vec2 screenUV;
@@ -276,10 +285,11 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    uniform float kept;   // share of the frames before that is kept (0 on the first frame)
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
    void main() {
-    vec4 now = texture2D(layerNow, screenUV), low = now, high = now;
+    vec4 now = texture2D(layerNow, screenUV), low = now, high = now, mean = vec4(0.0);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
      vec4 beside = texture2D(layerNow, screenUV + vec2(float(x), float(y)) / layerSize);
      low = min(low, beside); high = max(high, beside);
+     mean += beside * float((2 - abs(x)) * (2 - abs(y))) / 16.0;
     }
     // Where this pixel's cloud was last frame: the point where its ray enters the layer, or a little way out along
     // a ray that starts inside it.
@@ -288,6 +298,11 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     vec3 origin = cameraWorld[3].xyz;
     #ifdef CACHED_CLOUDS
     float distanceNow = texture2D(hitNow, screenUV).r * CLOUD_RANGE;
+    float settled = 0.0;
+    #ifdef SETTLE_FAR
+    settled = smoothstep(SETTLE_FAR, distanceNow);
+    now = mix(now, mean, mix(${SETTLE.near.toFixed(2)}, ${SETTLE.far.toFixed(2)}, settled));
+    #endif
     vec4 before = viewProjectionBefore * vec4(origin + direction * max(18., distanceNow) - motion, 1.);
     #else
     float enter = 0.0;
@@ -296,8 +311,11 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     #endif
     vec2 beforeUV = before.xy / before.w * .5 + .5;
     if (kept <= 0.0 || before.w <= 0.0 || any(lessThan(beforeUV, vec2(0.0))) || any(greaterThan(beforeUV, vec2(1.0)))) { gl_FragColor = now; return; }
-    vec4 margin = (high - low) * ${(cumulus ? CACHED_CLAMP.expansion : CLAMP_EXPANSION).toFixed(3)} + ${(cumulus ? CACHED_CLAMP.margin : CLAMP_MARGIN).toFixed(4)};
-    gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), kept);
+    #ifndef CACHED_CLOUDS
+    const float settled = 0.0;
+    #endif
+    vec4 margin = (high - low) * mix(${(cumulus ? CACHED_CLAMP.expansion : CLAMP_EXPANSION).toFixed(3)}, ${SETTLE.expansion.toFixed(2)}, settled) + ${(cumulus ? CACHED_CLAMP.margin : CLAMP_MARGIN).toFixed(4)};
+    gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), mix(kept, max(kept, ${SETTLE.kept.toFixed(2)}), settled));
    }`,
   });
   let output = target.texture;

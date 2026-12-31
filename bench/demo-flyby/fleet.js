@@ -1,4 +1,5 @@
 import {addGear} from './alloy.js';
+import {exhaust} from './jet-exhaust.js';
 import * as T from 'three';
 
 // Only the development server and the private offline build resolve the
@@ -131,6 +132,10 @@ export function prepareVehicle(id, {scene}) {
     (mount || model).add(m);
   });
   const gear = id === 'jet' ? addGear(model) : null;
+  const nozzles = new T.Group();
+  nozzles.position.set(0, 0.693, -0.976); // of the middle of the airframe, where Universe has its origin
+  const flames = id === 'jet' && exhaust(nozzles);
+  if (flames) model.add(nozzles);
   const running = new T.Group();
   running.name = 'running';
   model.add(running);
@@ -156,6 +161,7 @@ export function prepareVehicle(id, {scene}) {
     update(dt, sim) {
       for (const {mount, axis, rate} of spinners) mount.rotateOnAxis(axis, dt * rate * (0.68 + 0.46 * sim.rpm));
       running.rotation.y += dt * (0.6 + sim.rpm);
+      if (flames) flames(dt, sim);
     },
   };
 }

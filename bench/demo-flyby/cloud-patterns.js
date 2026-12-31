@@ -34,6 +34,7 @@ const BY_WEATHER = {
   'cloudy 1': 'streets',
   'cloudy 2': 'scattered',
   'cloudy 3': 'closed',
+  building: 'scattered',
   overcast: 'sea',
   rainy: 'closed',
   stormy: 'scattered',

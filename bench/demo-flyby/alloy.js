@@ -1,7 +1,14 @@
 import * as T from 'three';
 import {createReflectionProbe} from '../../src/lighting/reflection-probe.js';
+import {panelLines} from './panel-lines.js';
 
-// A single filtered sky shared by the two alloy models. Capturing the
+// The saucer is bare metal. The F-14 wears matt Navy paint, in the colours of its texture.
+const FINISH = {
+  jet: {metalness: 0.08, roughness: 0.56, color: 0xc9ced2, sky: 0.6},
+  ufo: {metalness: 0.87, roughness: 0.215, color: 0xe9eff5, sky: 1.56},
+};
+
+// A single filtered sky shared by the two models. Capturing the
 // volumetric world six times per frame would compete with flight rendering.
 export function makeAlloy(renderer, hangar) {
   const materials = new Map();
@@ -10,9 +17,10 @@ export function makeAlloy(renderer, hangar) {
     hangar[id]?.model.traverse((m) => {
       if (!m.isMesh || !m.material.isMeshStandardMaterial || m.name === 'wheels') return;
       const mat = m.material;
-      mat.metalness = id === 'ufo' ? 0.87 : 0.81;
-      mat.roughness = id === 'ufo' ? 0.215 : 0.238;
-      mat.color.set(id === 'ufo' ? 0xe9eff5 : 0xced8e2);
+      mat.metalness = FINISH[id].metalness;
+      mat.roughness = FINISH[id].roughness;
+      mat.color.set(FINISH[id].color);
+      if (id === 'jet' && mat.map && !mat.normalMap) mat.normalMap = panelLines(mat.map);
       set.add(mat);
     });
     if (set.size) materials.set(id, set);
@@ -61,8 +69,8 @@ export function makeAlloy(renderer, hangar) {
         ready = true;
       }
       for (const m of set) {
-        if (!probe) m.metalness = 0.42;
-        m.envMapIntensity = (id === 'ufo' ? 1.56 : 1.13) * (0.15 + 0.85 * daylight);
+        if (!probe) m.metalness = Math.min(0.42, FINISH[id].metalness);
+        m.envMapIntensity = FINISH[id].sky * (0.15 + 0.85 * daylight);
       }
     },
     dispose() {

@@ -114,7 +114,7 @@ export function makeLanding(sim, scenery) {
     if (s.rotate) {
       if (assist === 'climb') {
         const v = Math.max(sim.speed, 32);
-        const incidence = clamp((1180 / (v * v) - 0.166) / 4.75, -0.025, 0.16);
+        const incidence = type === 'jet' ? 0 : clamp((1180 / (v * v) - 0.166) / 4.75, -0.025, 0.16);
         const climb = clamp((65 - gap()) * 0.25, 0, 7);
         const travel =
           0.204 + 0.22 * (1 - T.MathUtils.smoothstep(v, 30, 78)) + 0.24 * (1 - T.MathUtils.smoothstep(v, 31, 48));

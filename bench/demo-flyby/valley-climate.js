@@ -15,6 +15,7 @@ const moisture = {
   'cloudy 1': 82,
   'cloudy 2': 85,
   'cloudy 3': 88,
+  building: 90,
   overcast: 91,
   rainy: 96,
   stormy: 94,

@@ -15,12 +15,13 @@ import {loadEzTree} from './ez-tree.js';
 import {makeLanding, makeContactShadow} from './landing.js';
 import {createFog} from './fog.js';
 import {place as placeOnRoute, DURATION} from './fog-route.js';
+import {flyJet, jetThrottle, JET_CRUISE} from './jet-pilot.js';
 import {createLab} from './fog-lab.js';
 import {bindFog} from './fog-panel.js';
 import {bindWeather} from './weather-panel.js';
 import {bindSky} from './sky-panel.js';
 import {sunlight} from './light.js';
-import {makeWeather, setFront} from './weather.js';
+import {makeWeather, setFront, SKY_FLASH} from './weather.js';
 import {bindAudio} from './audio-panel.js';
 import {bindWavePanel} from './wave-panel.js';
 import {CAPS, flightBudget, flightViewport} from './performance.js';
@@ -37,6 +38,7 @@ import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
 import {createOpenSky} from './open-sky.js';
+import {createTornado} from './tornado.js';
 import {SEA_RADIUS} from './open-sea.js';
 import {bindPatterns} from './pattern-panel.js';
 import {makePowerStick, soften} from './twin.js';
@@ -153,6 +155,7 @@ async function start() {
   shower.attachSky(volume);
   const openSky = place.open ? createOpenSky(volume, view, weather.windHeading) : null;
   if (openSky) bindPatterns($, openSky.patterns);
+  const tornado = place.open ? await createTornado(scene, renderer, volume) : null;
   const scenery = await createScenery(
     scene,
     view,
@@ -287,6 +290,8 @@ async function start() {
     const floor = Math.max(scenery.height(p, camera.position), scenery.buildings.surface(p.x, p.z)?.y ?? -Infinity);
     p.y = Math.max(p.y, floor + (aircraft.vehicle?.id === 'drone' ? 0.45 : 2.4));
   }
+  const startSpeed = () => (aircraft.jet ? JET_CRUISE : 92);
+  const startPower = () => power(aircraft.jet ? 100 * jetThrottle(JET_CRUISE) : 65);
   let approachHold = null;
   function hoverStart() {
     if (!aircraft.vehicle) return;
@@ -361,7 +366,8 @@ async function start() {
     $('level').classList.toggle('on', on);
     $('level').textContent = on ? 'Cancel' : 'Recover';
     if (on) {
-      power(100);
+      if (aircraft.jet) startPower();
+      else power(100);
       if (!running) run(true);
     }
   }
@@ -397,7 +403,7 @@ async function start() {
     else settled = 0;
     if (settled > 0.42) {
       recovery(false);
-      power(65);
+      startPower();
       say('Wings level');
     }
   }
@@ -774,7 +780,7 @@ async function start() {
     air.reset();
     rays.reset();
     refreshMean();
-    sim.reset(pos, air.mean);
+    sim.reset(pos, air.mean, startSpeed());
     recovery(false);
     down = false;
     stallUntil = entryUntil = accumulator = bump = screenRoll = 0;
@@ -785,8 +791,8 @@ async function start() {
     cam = chase;
     orbit = zone === 'reset' && !running ? 0.78 : 0;
     lift = zone === 'top' ? 0.49 : started ? 0.21 : 0.27;
-    speed = 92;
-    power(65);
+    speed = startSpeed();
+    startPower();
     volume.resetHistory();
     $('play').textContent = running ? 'Ⅱ Pause' : 'Fly';
     $('opts').hidden = true;
@@ -841,6 +847,7 @@ async function start() {
         orbit = 0.69;
         lift = 0.27;
       } else if (sim.speed < 15) route(place.restart);
+      else startPower();
       trial = null;
       if (!rustbornViews.includes(cam)) {
         cam = chase;
@@ -881,10 +888,10 @@ async function start() {
     if (held) started = true;
     close();
     pos.set(x, y, z);
-    sim.reset(pos, air.mean);
+    sim.reset(pos, air.mean, startSpeed());
     sim.q.setFromAxisAngle(up, heading);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
-    sim.vel.copy(prevForward).multiplyScalar(92).add(air.mean);
+    sim.vel.copy(prevForward).multiplyScalar(startSpeed()).add(air.mean);
     hoverStart();
     orbit = intro ? 0.23 : 0;
     lift = view ?? (intro ? 0.235 : 0.265);
@@ -952,7 +959,8 @@ async function start() {
       if (key === 'wheelTest') {
         sim.pos.y = scenery.clearance(pos.x, pos.z) + landing.height + 0.47;
         sim.vel.set(0, -1.15, aircraft.jet ? -56 : -39);
-        sim.q.setFromEuler(new T.Euler(0.054, 0, 0, 'YXZ'));
+        // The jet flies where its nose points. The propeller aircraft needs the angle for its lift.
+        sim.q.setFromEuler(new T.Euler(aircraft.jet ? -0.02 : 0.054, 0, 0, 'YXZ'));
         power(0);
       } else power(18);
     }
@@ -975,9 +983,9 @@ async function start() {
     const dusk = volume.uniforms.dusk.value > 0.5;
     const heading = Math.atan2(-dir.x, -dir.z) + (dusk ? 0.32 : 0.21);
     pos.set(8200, height, dusk ? -2480 : 80);
-    sim.reset(pos, air.mean);
+    sim.reset(pos, air.mean, startSpeed());
     sim.q.setFromAxisAngle(up, heading);
-    sim.vel.set(0, 0, -92).applyQuaternion(sim.q).add(air.mean);
+    sim.vel.set(0, 0, -startSpeed()).applyQuaternion(sim.q).add(air.mean);
     prevForward.set(0, 0, -1).applyQuaternion(sim.q);
     orbit = 0;
     hoverStart();
@@ -987,7 +995,7 @@ async function start() {
     volume.resetHistory();
     say('Low pass · ' + height + ' m');
   }
-  $('strikes').onchange = () => view.configure({sky: {lightningStrength: $('strikes').checked ? 1.55 : 0}});
+  $('strikes').onchange = () => view.configure({sky: {lightningStrength: $('strikes').checked ? SKY_FLASH : 0}});
 
   function quality(mode) {
     volume.budget.setMode(mode);
@@ -1114,6 +1122,10 @@ async function start() {
     if (drive) drive.update(dt, hud, system.day, Math.min(1, weather.weightsByName.rainy + weather.weightsByName.stormy));
     const active = drive?.avatar ?? sim,
       focus = active.pos;
+    if (place.open) {
+      // In a full storm it rains everywhere, and a single curtain would stand out pale.
+      shower.follow(weather.weightsByName.building > 0.5, focus, active.vel);
+    }
     shower.update(weatherStep, inspecting ? camera.position : focus, weather, hud);
     const w = weather.weightsByName,
       storm = w.stormy,
@@ -1196,12 +1208,12 @@ async function start() {
         controls.power = throttle;
         if (recovering) levelControls(STEP);
 
-        controls.jet = aircraft.jet;
         if (canLand()) landing.prepare(controls);
         if (parkedHeli()) rotor.step(STEP, controls);
         const wasGrounded = landing.grounded;
         if (!landing.advance(STEP, controls)) {
           if (aircraft.vehicle) hoverPilot.advance(sim, STEP, controls, air, aircraft.vehicle, approachHold);
+          else if (aircraft.jet) flyJet(sim, controls, air.vel, air.mean);
           else sim.advance(STEP, controls, air.vel);
         }
         accumulator -= STEP;
@@ -1329,10 +1341,8 @@ async function start() {
       drawMap(now, sim, yaw);
     }
     if (storm > 0.66 && (nextBolt -= animation) <= 0 && $('strikes').checked) {
-      const x = (Math.random() > 0.5 ? 1 : -1) * (110 + Math.random() * 200);
-      const hit = new V(x, 0, -410 - Math.random() * 340).applyAxisAngle(up, yaw).add(focus);
-      hit.y = Math.max(0, focus.y - 800);
-      view.strikeLightning(hit);
+      const x = (Math.random() > 0.5 ? 1 : -1) * (110 + Math.random() * 500);
+      shower.strike(new V(x, 0, -500 - Math.random() * 1300).applyAxisAngle(up, yaw).add(focus));
       nextBolt = 5 + Math.random() * 5;
     }
     const localFlash = shower.lightning(weatherStep, camera.position, audio);
@@ -1423,6 +1433,7 @@ async function start() {
     const visibleSun = solarBeam * (1 - 0.94 * shade);
     lab.begin();
     openSky?.update(w, animation, !running && !watching, camera, system.day.sunDir.y);
+    tornado?.update(animation, storm > 0.5 && $('twister').checked, camera, system.day.lightDir, focus, active.vel, yaw, weather.windHeading);
     const image = rays.draw(
       scene,
       camera,
@@ -1567,6 +1578,7 @@ async function start() {
     crash.dispose();
     aircraft.dispose();
     openSky?.dispose();
+    tornado?.dispose();
     lab.stop();
     banks.dispose();
     rays.dispose();

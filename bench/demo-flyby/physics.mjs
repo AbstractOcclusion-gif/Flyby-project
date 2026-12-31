@@ -44,6 +44,7 @@ export class Biplane {
     this.time = 0;
     this.aileron = this.elevator = this.rudder = 0;
     this.rpm = 0.65;
+    this.burn = 0;
   }
   advance(dt, input, wind) {
     this.time += dt;
@@ -64,7 +65,7 @@ export class Biplane {
     this.rudder = damp(this.rudder, input.yaw, 8, dt);
     this.rpm = damp(this.rpm, input.power, 2.4, dt);
     const thrust =
-      ((input.jet ? POWER * 3.4 : POWER) * this.rpm * Math.exp(-Math.max(0, this.pos.y - 1460) / 14000)) /
+      (POWER * this.rpm * Math.exp(-Math.max(0, this.pos.y - 1460) / 14000)) /
       Math.hypot(speed, 34);
     const liftCoefficient = M.lerp(CL0 + SLOPE * clamp(alpha, -0.31, 0.284), 0.67 * Math.sin(2 * alpha), separated);
     const cl = liftCoefficient * (1 - 0.65 * Math.sin(beta) ** 2);

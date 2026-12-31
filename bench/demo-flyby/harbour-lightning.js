@@ -74,7 +74,8 @@ function channel(start, hit) {
     geo.setAttribute(key, new T.Float32BufferAttribute(data, size));
   return geo;
 }
-export function harbourLightning(scene, anchor, scenery, uniform) {
+// air: colour of the haze under a front, behind the loose bolts.
+export function harbourLightning(scene, anchor, scenery, uniform, air = {value: new T.Color()}) {
   const energy = {value: 0};
   const mat = new T.ShaderMaterial({
     transparent: true,
@@ -107,7 +108,31 @@ export function harbourLightning(scene, anchor, scenery, uniform) {
       gl_FragColor=vec4(colour*energy*band.y,1.);
     }`,
   });
+  // The rain and clouds of a whole storm are laid over the scene by its depth. Leave the depth of the channel there, or
+  // they would hide it, and fill it with the air that they would have drawn behind.
+  const solid = mat.clone();
+  Object.assign(solid.uniforms, {energy, air});
+  solid.depthWrite = true;
+  solid.blending = T.NormalBlending;
+  solid.fragmentShader = mat.fragmentShader
+    .replace('uniform float energy;', 'uniform float energy; uniform vec3 air;')
+    .replace('float halo=', 'if(r>.45||energy<.08)discard;\n      float halo=')
+    .replace('colour*energy*band.y', 'air+colour*energy*band.y*(1.-smoothstep(.25,.45,r))');
   const cache = new Map();
+  function show(point, material = mat) {
+    const top = point.clone().add(new T.Vector3(-62, 710, 38));
+    const mesh = new T.Mesh(channel(top, point), material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 8;
+    scene.add(mesh);
+    return {mesh, point};
+  }
+  function drop({mesh}) {
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+  }
+  // A single bolt of a storm without a track.
+  let loose = null;
   let current = null,
     previous = -1,
     pending = null;
@@ -123,8 +148,30 @@ export function harbourLightning(scene, anchor, scenery, uniform) {
       previous = -1;
       pending = null;
     },
+    // The track has moved: its bolts strike elsewhere.
+    forget() {
+      for (const bolt of cache.values()) drop(bolt);
+      cache.clear();
+    },
+    strike(point) {
+      if (loose) drop(loose);
+      loose = {...show(point, solid), age: 0, heard: false};
+    },
     update(time, enabled, dt, camera, audio) {
       hide();
+      if (loose) {
+        const light = stroke(loose.age);
+        loose.mesh.visible = light > 0;
+        if (light) {
+          energy.value = light;
+          hit.set(loose.point.x, loose.point.y, loose.point.z, light);
+        }
+        loose.age += dt;
+        if (!loose.heard && loose.age >= camera.distanceTo(loose.point) / 343) {
+          audio.thunder(loose.point);
+          loose.heard = true;
+        }
+      }
       if (!enabled) {
         previous = -1;
         pending = null;
@@ -137,12 +184,7 @@ export function harbourLightning(scene, anchor, scenery, uniform) {
         if (!light) continue;
         if (!cache.has(event)) {
           const point = strikePoint(event, anchor, scenery);
-          const top = point.clone().add(new T.Vector3(-62, 710, 38));
-          const mesh = new T.Mesh(channel(top, point), mat);
-          mesh.frustumCulled = false;
-          mesh.renderOrder = 8;
-          scene.add(mesh);
-          cache.set(event, {mesh, point});
+          cache.set(event, show(point));
         }
         const {mesh, point} = cache.get(event);
         current = mesh;
@@ -163,11 +205,10 @@ export function harbourLightning(scene, anchor, scenery, uniform) {
       previous = time;
     },
     dispose() {
-      for (const {mesh} of cache.values()) {
-        scene.remove(mesh);
-        mesh.geometry.dispose();
-      }
+      if (loose) drop(loose);
+      for (const bolt of cache.values()) drop(bolt);
       mat.dispose();
+      solid.dispose();
       cache.clear();
     },
   };

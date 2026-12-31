@@ -9,13 +9,29 @@ import * as T from 'three';
 import {CUMULUS_LIGHTS} from '../../src/weather/three/cumulus.js';
 // Darkness, veil, blue shift and whiteness of the front, from the preset weights.
 export function setFront(out, w, bankActive) {
-  const {stormy: storm, rainy: rain, snowy: snow, foggy: fog} = w;
+  const {stormy: storm, rainy: rain, snowy: snow, foggy: fog, building = 0} = w;
   return out.set(
-    storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'],
-    0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast,
+    storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'] + BUILDING.darkness * building,
+    0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast + BUILDING.veil * building,
     storm + 0.25 * w.overcast,
     0.61 * snow + fog,
   );
+}
+// Broken clouds that darken and pile up before a storm, with clear sky between them still.
+const BUILDING = {wind: 14, sunlight: 0.45, darkness: 0.5, veil: 0.00004};
+// Over open sea nothing but the sky is there to light up: the full flash would only wash out the screen.
+export const SKY_FLASH = place.open ? 0.45 : 1.55;
+// The colour of the air under a front, as the flight material mixes it below.
+const AIR = new T.Color(0.29, 0.4, 0.55),
+  STORM_AIR = new T.Color(0.044, 0.075, 0.137),
+  NIGHT_AIR = new T.Color(0.065, 0.106, 0.205);
+const DAY_AIR = new T.Color(1, 1, 1),
+  scratch = new T.Color();
+export function frontAir(out, {front, flightLight}) {
+  return out
+    .copy(AIR)
+    .lerp(STORM_AIR, front.value.z)
+    .multiply(scratch.copy(NIGHT_AIR).lerp(DAY_AIR, flightLight.value.w));
 }
 const drops = {count: 1380, radius: 19, height: 25};
 export async function makeWeather({scene, camera, renderer, volume, signal, localWeather}) {
@@ -31,6 +47,14 @@ export async function makeWeather({scene, camera, renderer, volume, signal, loca
     wind: s.name === 'clear' ? CLEAR_WIND : s.wind,
     cloud: cloudShapes[s.name] ?? s.cloud,
   }));
+  const broken = states.find((s) => s.name === 'cloudy 3');
+  states.push({
+    ...broken,
+    name: 'building',
+    wind: BUILDING.wind,
+    sunlight: BUILDING.sunlight,
+    next: {stormy: 2, 'cloudy 3': 1},
+  });
   states.push({
     ...states.find((s) => s.name === 'overcast'),
     name: 'snowy',
@@ -114,7 +138,7 @@ export async function makeWeather({scene, camera, renderer, volume, signal, loca
       captureInterval: 15,
       lightingInterval: 30,
       skySaturation: 2.5,
-      lightningStrength: reduced ? 0 : 1.55,
+      lightningStrength: reduced ? 0 : SKY_FLASH,
       lightningInterval: 8,
     },
     appearance: {

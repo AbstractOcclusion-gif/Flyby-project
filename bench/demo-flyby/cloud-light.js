@@ -65,6 +65,10 @@ function airMass(mu) {
   return 1 / (Math.sin(MathUtils.degToRad(degrees)) + 0.50572 * (degrees + 6.07995) ** -1.6364);
 }
 
+// The side of a fold towards the sun against the other one, from the field a little way on.
+const RELIEF = {reach: 170, slope: 0.75, shaded: 0.42, sunny: 1.3}; // m, field units per m, shares of the light
+const NOISE_IN_LIGHT = 0.005; // the fine noise shapes the edges. In the light it only made stains
+
 const f = (x) => x.toFixed(4),
   v = (c) => `vec3(${c.map(f).join(',')})`;
 const glsl = `
@@ -82,6 +86,10 @@ vec3 cloudPhase(float mu){
 float cloudSun(vec3 phase,float open,float mass,float h){
  return phase.x*open*open*open*(1.-.3*mass)+phase.y*open*(.72+.28*h)+phase.z*sqrt(open)*(.4+.6*h);
 }
+// here, sunward: the field at a sample and that many metres towards the sun.
+float cloudRelief(float here,float sunward,float metres){
+ return mix(${f(RELIEF.sunny)},${f(RELIEF.shaded)},smoothstep(-${f(RELIEF.slope)},${f(RELIEF.slope)},(sunward-here)/metres));
+}
 vec3 cloudWarmth(float h){return mix(vec3(1.),mix(${v(TINT_BASE)},${v(TINT_TOP)},h),cloudLook.x);}
 vec3 cloudShade(float h){return mix(cloudBase+cloudGround*(1.-h)*(1.-h),cloudTop,h);}
 float cloudScatter(float direct,float mass,float h,float forward,vec3 lobes,float share){
@@ -93,6 +101,7 @@ vec3 cloudSky(vec3 sky,float ambient,float h,float share){
 `;
 
 // Changes the light of the march (cumulus-march.js), not its shapes.
+export const RELIEF_REACH = RELIEF.reach;
 export function relight(source) {
   const patch = (a, b) => {
     if (!source.includes(a)) throw Error('Missing cloud light hook: ' + a);
@@ -111,7 +120,9 @@ export function relight(source) {
   );
   patch(
     'float scatter=direct*(.43+.64*direct)*clamp(1.-noise*.014,.46,1.55);',
-    `float scatter=cloudScatter(direct,mass,h,forward,lobes,lightShare)*clamp(1.-noise*.014,.46,1.55);`,
+    `float sunward=lookup(p+sunDirection*${f(RELIEF.reach)}).x*1030.-720.-cutHere;
+   direct*=mix(1.,cloudRelief(raw,sunward,${f(RELIEF.reach)}),lightShare);
+   float scatter=cloudScatter(direct,mass,h,forward,lobes,lightShare)*clamp(1.-noise*mix(.014,${f(NOISE_IN_LIGHT)},lightShare),.46,1.55);`,
   );
   patch('vec3 shade=sky*(.13+.64*ambient+.25*h);', 'vec3 shade=cloudSky(sky,ambient,h,lightShare);');
   patch('shade+=solar*scatter*(.72+.28*mass);', 'shade+=solar*scatter*mix(vec3(1.),cloudWarmth(h),lightShare);');

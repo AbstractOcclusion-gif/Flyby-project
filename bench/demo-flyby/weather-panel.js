@@ -20,6 +20,7 @@ export const COVER_BY_STATE = Object.freeze({
   'cloudy 1': 17,
   'cloudy 2': 40,
   'cloudy 3': 69,
+  building: 66,
   overcast: 100,
   rainy: 87,
   stormy: 96,

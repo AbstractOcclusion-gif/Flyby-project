@@ -1,9 +1,10 @@
 import {place} from './place.js';
 import {windFront} from './gust.js';
-import {MathUtils, Vector4} from 'three';
+import {Color, MathUtils, Vector4} from 'three';
+import {frontAir} from './weather.js';
 import {moisture} from './wetness.js';
 import {clipRain, rainContacts} from './rain-contact.js';
-import {harbourLightning} from './harbour-lightning.js';
+import {harbourLightning, strikePoint} from './harbour-lightning.js';
 import {track, createShower} from './shower.js';
 import {sites} from './buildings.js';
 import {attachShower} from './shower-shader.js';
@@ -12,7 +13,8 @@ import {createPrecipitation} from '../../src/weather/three/precipitation.js';
 const $ = (id) => document.getElementById(id);
 const DRY = [place.cloudBase + 300, place.cloudBase + 1300]; // m, between which rain thins out inside a cloud
 export function createHarbourWeather(foreground, lightningId='strikes') {
-  const anchor = sites.find((s) => s.code === '01');
+  // Over open sea the track has no harbour. follow() lays it across the way of the aircraft.
+  const anchor = place.open ? {x: 0, z: 0} : sites.find((s) => s.code === '01');
   const field = createShower(anchor);
   const strike = {value: new Vector4(0, 0, 0, 0)};
   const effects = {value: new Vector4()};
@@ -25,6 +27,10 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
   let precipitation;
   const slider = $('passTime');
   slider.max = track.duration;
+  const air = {value: new Color()};
+  let lastTime = 0,
+    sky,
+    ground;
   let enabled = false,
     sliding = false,
     dirty = true,
@@ -87,9 +93,10 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
     field,
     local,
     connect(scene, scenery, camera, renderer) {
+      ground = scenery;
       contacts = rainContacts(scene, scenery);
       clip = clipRain(this.meshes, camera, renderer);
-      bolts = harbourLightning(scene, anchor, scenery, strike);
+      bolts = harbourLightning(scene, anchor, scenery, strike, air);
     },
     // driving: the car stands in the scene, so without this the rain falls through its cabin.
     occlude(depth, driving) {
@@ -99,6 +106,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       contacts.update(p, field.time, local.rain * effects.value.y, light, strike.value.w, level);
     },
     lightning(dt, camera, audio) {
+      frontAir(air.value, sky);
       bolts.update(
         field.time,
         enabled && enhanced && $(lightningId).checked && !reduced.matches && !sliding,
@@ -109,7 +117,8 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       return strike.value.w;
     },
     attachSky(volume) {
-      Object.assign(volume.uniforms, {stormHit: strike, stormFX: effects});
+      sky = volume.uniforms;
+      Object.assign(sky, {stormHit: strike, stormFX: effects});
       clock = attachShower(volume, field.cell);
     },
     attachDrops(drops) {
@@ -134,6 +143,19 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       field.place(track.start);
       show(true);
     },
+    // In stormy weather over open sea: a new pass ahead each time the last one has dissolved.
+    follow(on, p, vel) {
+      if (on && (!enabled || field.time < lastTime)) {
+        const ahead = track.duration / 2;
+        anchor.x = p.x + vel.x * ahead;
+        anchor.z = p.z + vel.z * ahead;
+        bolts.forget();
+        if (!enabled) field.place(0);
+      }
+      if (on !== enabled) show(on);
+      lastTime = field.time;
+    },
+    strike: (point) => bolts.strike(strikePoint(point, {x: 0, z: 0}, ground)),
     leave() {
       if (enabled) show(false);
     },

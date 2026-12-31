@@ -14,6 +14,7 @@ import {makeDetector} from '../../bench/demo-flyby/crash/airframe.js';
 import {simulateWreck} from '../../bench/demo-flyby/crash/dynamics.js';
 import {profileFor} from '../../bench/demo-flyby/crash/vehicle.js';
 import {makeLanding} from '../../bench/demo-flyby/landing.js';
+import {flyJet} from '../../bench/demo-flyby/jet-pilot.js';
 import {makeHoverPilot, prepareVehicle, sources, jetSource} from '../../bench/demo-flyby/fleet.js';
 import {splitSkin} from '../../bench/demo-flyby/crash/skin.js';
 
@@ -135,12 +136,15 @@ for (const id of ['cessna', 'jet']) {
     const detect = makeDetector(scenery, null, jet ? profileFor({id}).probes : undefined);
     sim.pos.set(strip.x, strip.y + landing.height + 0.47, strip.z + 425);
     sim.vel.set(0, -1.15, jet ? -56 : -39);
-    sim.q.setFromEuler(new T.Euler(0.054, 0, 0, 'YXZ'));
+    sim.q.setFromEuler(new T.Euler(jet ? -0.02 : 0.054, 0, 0, 'YXZ'));
     sim.rpm = 0.18;
     function tick(power) {
-      const c = {...neutral, power, jet};
+      const c = {...neutral, power, shear: 0};
       landing.prepare(c);
-      if (!landing.advance(STEP, c)) sim.advance(STEP, c, calm.vel);
+      if (!landing.advance(STEP, c)) {
+        if (jet) flyJet(sim, c, calm.vel, calm.vel);
+        else sim.advance(STEP, c, calm.vel);
+      }
       const hit = detect(sim, landing.grounded);
       if (hit) assert.ok(landing.accept(hit), hit.key + ' ' + hit.closing);
     }

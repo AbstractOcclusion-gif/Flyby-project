@@ -2,7 +2,7 @@
 // thins out with height. Past NEAR the same field is read again in long steps, from its smaller copies: what is seen
 // from afar is the gas that is flown through, so there is no other picture to fade to.
 import {LinearMipmapLinearFilter, MathUtils} from 'three';
-import {createCloudLight, relight} from './cloud-light.js';
+import {createCloudLight, relight, RELIEF_REACH} from './cloud-light.js';
 import {createPatterns, layOut} from './cloud-patterns.js';
 
 export const EARTH_RADIUS = 6371000; // m
@@ -14,7 +14,9 @@ const REACH = {low: 90000, high: 700000, from: 400, to: 25000};
 const HIT_RANGE = REACH.high; // m, the unit of the distance kept for the reprojection
 const FIELD_CELL = 40, // m of the field's texels
   PATTERN_CELL = 469; // m of the pattern's
-const STEP_BLUR = 0.1; // share of a step over which its sample is averaged
+const SMOOTHNESS = 0.7; // which smaller copy of the field the near clouds read: 0 shows its cells, 1 rounds their folds away
+const SETTLE = [2500, 9000]; // m, between which the clouds go over to the steadier blend of frames (cloud-flight.js)
+const STEP_BLUR = 0.18; // share of a step over which its sample is averaged
 const SOFTEN = 34, // m that an edge widens for each smaller copy of the field
   SUNK = 0.7; // share of that by which its light is taken further in, or the wide edge would shine more than the sharp one
 // The air: share lost per metre at sea level, and the height over which it thins out e times. Clean sea air sees some
@@ -110,6 +112,9 @@ const farMarch = `
    float face=1.-smoothstep(-18.,143.,d+inward);
    float direct=mix(dot(c.gba,flightLight.xyz),mix(mix(.046,.22,face),.99,sunOpen)*(.67+.33*face),altered);
    float ambient=mix(c.g,.13+.38*skyOpen+.30*face,altered);
+   float reach=max(${f(RELIEF_REACH)},blur);
+   float sunward=textureLod(tower,vec3((p.xz+sunDirection.xz*reach)/span+.5,min(1.,shown+sunDirection.y*reach*form.y/uCloudThickness)),lod).r;
+   direct*=mix(1.,cloudRelief(c.r*1030.,sunward*1030.,reach),lightShare);
    vec3 shade=cloudSky(sky,ambient,h,lightShare);
    shade+=solar*cloudScatter(direct,mass,h,forward,lobes,lightShare)*mix(vec3(1.),cloudWarmth(h),lightShare);
    float shareFar=stopped?1.:smoothstep(${f(NEAR)},range,at);
@@ -127,7 +132,10 @@ function reachOut(source) {
     if (!source.includes(a)) throw Error('Missing far cloud hook: ' + a);
     source = source.replace(a, b);
   };
-  patch('vec4 lookup(vec3 p){', farGLSL + 'vec4 lookup(vec3 p){');
+  patch('vec4 lookup(vec3 p){', farGLSL + 'float fieldLod=0.;\nvec4 lookup(vec3 p){');
+  // No finer than a pixel can show, and never so fine that the cells of the field stand out.
+  patch('(p.y-uCloudBottom)/uCloudThickness)),0.)', '(p.y-uCloudBottom)/uCloudThickness)),fieldLod)');
+  patch('  float at=t;\n', `  float at=t;\n  fieldLod=max(${f(SMOOTHNESS)},log2(1.5*at*farPixel/${f(FIELD_CELL)}));\n`);
   // A ray that misses the near layer may still meet the far one.
   patch(
     ' float visible=depth>=infinityDepth?range:min(range,length(ray));',
@@ -146,7 +154,7 @@ function reachOut(source) {
   patch('mix(vec3(1.),vec3(.16,.204,.30),front.x)', 'mix(vec3(1.),vec3(.16,.204,.30),front.x*(1.-overTops))');
   patch(
     ' vec3 overcast=mix(vec3(.29,.40,.55),vec3(.044,.075,.137),front.z);',
-    ` float overTops=smoothstep(uCloudBottom,uCloudBottom+uCloudThickness*patternFrame.w,eye.y);
+    ` float overTops=smoothstep(.5,1.1,(eye.y-uCloudBottom)/(uCloudThickness*patternFrame.w));
  vec3 overcast=mix(vec3(.29,.40,.55),vec3(.044,.075,.137),front.z);
  overcast=mix(overcast,skyEdge,overTops);`,
   );
@@ -156,6 +164,7 @@ function reachOut(source) {
     'hit=vec4(mix(range,moment/max(.001,1.-trans),smoothstep(.0,.2,1.-trans))/range,0.,0.,1.);',
     `hit=vec4(mix(${f(HIT_RANGE)},moment/max(.001,1.-trans),smoothstep(.0,.2,1.-trans))/${f(HIT_RANGE)},0.,0.,1.);`,
   );
+  patch('hit.r=mix(hit.r,rainDepth/range,weight);', `hit.r=mix(hit.r,rainDepth/${f(HIT_RANGE)},weight);`);
   return source;
 }
 
@@ -201,6 +210,7 @@ export function createOpenSky(volume, view, windHeading) {
   Object.assign(volume.uniforms, patterns.uniforms, light.uniforms, u);
   volume.fragmentShader = reachOut(relight(layOut(volume.fragmentShader)));
   volume.maxDistance = HIT_RANGE;
+  volume.settleFar = SETTLE;
   volume.patterns = patterns;
   const eyeHeight = {value: 0};
   thinOut(view.group.children.find((m) => m.material?.uniforms?.uHorizonHaze).material, {eyeHeight});
@@ -215,7 +225,7 @@ export function createOpenSky(volume, view, windHeading) {
       const {front, amount} = volume.uniforms;
       const {uCloudBottom, uCloudThickness} = view.sky.cloudUniforms,
         top = uCloudThickness.value * patterns.uniforms.patternFrame.value.w;
-      const under = 1 - MathUtils.smoothstep(camera.position.y, uCloudBottom.value, uCloudBottom.value + top);
+      const under = 1 - MathUtils.smoothstep((camera.position.y - uCloudBottom.value) / top, 0.5, 1.1);
       light.update(sun, amount.value, under * Math.min(1, front.value.x));
       u.farReach.value = MathUtils.lerp(REACH.low, REACH.high, MathUtils.smoothstep(camera.position.y, REACH.from, REACH.to));
       eyeHeight.value = Math.max(0, camera.position.y);
