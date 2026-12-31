@@ -6,7 +6,7 @@ import {Color, MathUtils, Vector3, Vector4} from 'three';
 import {createTornado as createStorm, volume as marchGLSL} from '../../src/weather/allweatherjs/tornado.js';
 import {createVortex} from '../../src/weather/allweatherjs/weather/vortex.js';
 import {volumeWidth} from '../../src/weather/allweatherjs/clouds/noise.js';
-import {CLOUD_SUN} from './cloud-light.js';
+import {CLOUD_SOURCES} from './cloud-light.js';
 import {place} from './place.js';
 import {frontAir} from './weather.js';
 import {createSpine, NODES} from './tornado-spine.js';
@@ -113,8 +113,7 @@ vec2 spineAt(float s){
     `vec3 light=vec3(0.);
   float cloudShare=cloudLook.y*flightLight.w,sunward=dot(ray,sunDirection);
   vec3 lobes=cloudPhase(sunward);
-  vec3 stormSun=mix(mix(vec3(1.,.959,.86),vec3(1.1,.48,.175),dusk)*uCloudBrightness*.285,${CLOUD_SUN},cloudShare);
-  vec3 stormSky=mix(vec3(.285,.448,.79),vec3(.245,.20,.43),dusk)*uCloudAmbient;
+  ${CLOUD_SOURCES}
   vec3 night=mix(vec3(.065,.106,.205),vec3(1.),flightLight.w);`,
   );
   const from = march.indexOf('float forward='),
@@ -127,8 +126,8 @@ vec2 spineAt(float s){
         float open=exp(-3.*inside)*.45+smoothstep(.36,.68,ragged)*.55;
         float air=1.-smoothstep(.1,1.,s);
         float level=${f(LIGHT.level)}*air;
-        vec3 shade=cloudSky(stormSky,${f(LIGHT.closed)}+open*mix(${f(LIGHT.aloft)},${f(LIGHT.open)},air),level,cloudShare);
-        shade+=stormSun*cloudScatter(direct,.8,level,pow(max(0.,sunward),8.),lobes,cloudShare)*mix(vec3(1.),cloudWarmth(level),cloudShare);
+        vec3 shade=cloudSky(cloudAir,${f(LIGHT.closed)}+open*mix(${f(LIGHT.aloft)},${f(LIGHT.open)},air),level,cloudShare);
+        shade+=cloudSun*cloudScatter(direct,.8,level,pow(max(0.,sunward),8.),lobes,cloudShare)*mix(vec3(1.),cloudWarmth(level),cloudShare);
         shade*=night*mix(vec3(1.),vec3(.16,.204,.30),front.x*mix(1.,${f(LIGHT.front)},air));
         shade+=vec3(.21,.32,.56)*flash;
         float veiled=(1.-exp(-t*front.y))*mix(${f(LIGHT.veil[0])},${f(LIGHT.veil[1])},smoothstep(.35,.95,s));

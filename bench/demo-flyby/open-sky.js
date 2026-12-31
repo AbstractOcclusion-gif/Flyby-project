@@ -181,7 +181,9 @@ function thinOut(dome, uniforms) {
       .replace(
         first,
         `vec3 way=normalize(vDir);
-      gl_FragColor=vec4(sky(normalize(vec3(way.x,max(way.y,0.),way.z)),1.0),1.0);
+      gl_FragColor=vec4(sky(normalize(vec3(way.x,max(way.y,0.),way.z)),way.y<0.?0.:1.),1.0);
+      // From high up the sun still stands below the level: its disc at its own place, not drawn out along the edge.
+      if(way.y<0.&&dot(way,uSkySun)>.99)gl_FragColor.rgb+=max(vec3(0.),sky(way,1.)-sky(way,0.));
       // The lowest height that this view comes to.
       float lowest=way.y<0.?max(0.,eyeHeight-way.y*way.y*${f(EARTH_RADIUS / 2)}):eyeHeight;
       float path=way.y<0.?${f(LEVEL_AIR)}*(1.+min(1.,-way.y*20.)):1./(way.y+${(1 / LEVEL_AIR).toFixed(4)});

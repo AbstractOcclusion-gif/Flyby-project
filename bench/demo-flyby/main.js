@@ -39,6 +39,8 @@ import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
 import {createOpenSky} from './open-sky.js';
 import {createTornado} from './tornado.js';
+import {createSkySights} from './sky-sights.js';
+import {createOwnContrail} from './own-contrail.js';
 import {createAutoLevel, levelStick} from './level.js';
 import {createHighClouds} from './high-clouds.js';
 import {SEA_RADIUS} from './open-sea.js';
@@ -160,6 +162,9 @@ async function start() {
   const highClouds = place.open ? await createHighClouds(volume, weather.windHeading, signal) : null;
   const openSky = place.open ? createOpenSky(volume, view, weather.windHeading) : null;
   if (openSky) bindPatterns($, openSky.patterns, highClouds);
+  const sights = place.open ? createSkySights(volume, weather.windHeading) : null;
+  const contrail = place.open ? createOwnContrail(foreground) : null;
+  const contrailLight = new T.Color();
   const tornado = place.open ? await createTornado(scene, renderer, volume) : null;
   const scenery = await createScenery(
     scene,
@@ -1448,6 +1453,12 @@ async function start() {
     lab.begin();
     openSky?.update(w, animation, !running && !watching, camera, system.day.sunDir.y);
     highClouds?.update(w, animation, !running && !watching, volume.uniforms.cloudBeam.value);
+    sights?.update(animation, camera.position, highClouds.lens * (1 - Math.min(1, storm + rain)), highClouds.trail * (1 - Math.min(1, storm + rain)));
+    if (contrail) {
+      const {cloudBeam, cloudTop} = volume.uniforms;
+      contrailLight.setRGB(...cloudTop.value.toArray()).lerp(new T.Color(...cloudBeam.value.toArray()), 0.75).multiplyScalar(0.06 + 0.94 * sunlight);
+      contrail.update(animation, pos, active.vel, rig.visible && !!(aircraft.jet || aircraft.cessna), contrailLight);
+    }
     tornado?.update(animation, storm > 0.5 && $('twister').checked, camera, system.day.lightDir, focus, active.vel, yaw, weather.windHeading, scenery.height);
     const image = rays.draw(
       scene,
@@ -1593,6 +1604,7 @@ async function start() {
     crash.dispose();
     aircraft.dispose();
     openSky?.dispose();
+    contrail?.dispose();
     tornado?.dispose();
     highClouds?.dispose();
     lab.stop();

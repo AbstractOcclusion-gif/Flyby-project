@@ -28,6 +28,11 @@ const BENDS = [
   [0.74, 0.18, 0.23, 0.18, -0.21],
 ];
 
+// A vortex street, as islands like Madeira shed in the trade wind: eddies that turn the other way in turn, in two rows
+// along the wind, with a clear eye. shift: km, so that one lies ahead of the start at the edge of space.
+// Rows and spacing keep von Kármán's ratio, 0.28.
+export const STREET = {spacing: 74, rows: 20.7, radius: 17, twist: 3.3, arms: 0.95, wind: 3.1, eye: 0.2, clear: 1.6, shift: [35, 18]}; // km, radians, then shares
+
 // Weights of: streets, cells (negative opens their centres), how much the height of the towers varies, a flattening of
 // all tops, and the share of the field that fills the gaps of a deck. With a cover, in percent of the sky, the pattern is
 // a cloud of the library: one can pick it whatever the weather.
@@ -39,6 +44,7 @@ export const PATTERNS = Object.freeze({
   open: {label: 'Open cells', weights: [0, -1, 0.6, 0, 0], cover: 42},
   closed: {label: 'Closed cells', weights: [0, 1, 0.3, 0.8, 0], cover: 72},
   sea: {label: 'Sea of clouds', weights: [0, 0.35, 0.5, 3.6, 0.46], cover: 100},
+  vortices: {label: 'Vortex street', weights: [0, 0.4, 0.3, 1.6, 0], cover: 64, street: 1},
 });
 // The pattern each weather brings.
 const BY_WEATHER = {
@@ -153,25 +159,65 @@ function makePatterns(size, seed = 77) {
 const float = (x) => x.toFixed(5);
 const bendGLSL = BENDS.map(
   ([much, a, b, c, d]) =>
-    ` q+=${float(much)}*sin(km.yx*vec2(${float(a)},${float(b)})+km*vec2(${float(c)},${float(d)}));`,
+    ` q+=${float(much)}*sin(from.yx*vec2(${float(a)},${float(b)})+from*vec2(${float(c)},${float(d)}));`,
 ).join('\n');
 // patternAt: x raises the cloud threshold where it is positive, in metres of the field. y divides the height of the tops.
 export const patternGLSL = `
 uniform sampler2D patternMap;
+uniform float vortexStreet; // how far it shows
 uniform vec4 pattern,patternFrame; // weights. Then the axis of the streets, the fill, and the highest top as a share of the layer
+// Where the air of a place came from, wound round the eddies, and what they add to its clouds.
+vec3 streetAt(vec2 km){
+ vec2 axis=patternFrame.xy,side=vec2(-axis.y,axis.x),a=vec2(dot(km,axis)+${float(STREET.shift[0])},dot(km,side)+${float(STREET.shift[1])}),moved=vec2(0.);
+ float more=0.;
+ for(int i=0;i<2;i++){
+  float spin=1.-2.*float(i),half_=.5*float(i);
+  vec2 rel=a-vec2((floor(a.x/${float(STREET.spacing)}-half_+.5)+half_)*${float(STREET.spacing)},spin*${float(STREET.rows / 2)});
+  float r=length(rel)/${float(STREET.radius)},g=exp(-r*r),turn=spin*${float(STREET.twist)}*g;
+  moved+=vec2(rel.x*cos(turn)-rel.y*sin(turn),rel.x*sin(turn)+rel.y*cos(turn))-rel;
+  more+=${float(STREET.arms)}*exp(-.7*r*r)*cos(atan(rel.y,rel.x)-spin*${float(STREET.wind)}*log(r+.06))-${float(STREET.clear)}*exp(-r*r/${float(STREET.eye ** 2)});
+ }
+ return vec3(km+vortexStreet*(axis*moved.x+side*moved.y),vortexStreet*more);
+}
 vec2 patternAt(vec2 p,float lod){
  vec2 km=p*.001,q=km;
+ float wound=0.;
+ if(vortexStreet>.01){vec3 street=streetAt(km);q=street.xy;wound=street.z;}
+ vec2 from=q;
 ${bendGLSL}
  q=vec2(dot(q,patternFrame.xy),dot(q,vec2(-patternFrame.y,patternFrame.x)))/${SPAN_KM}.;
  vec3 t=textureLod(patternMap,q,lod).rgb;
  float bank=textureLod(patternMap,mat2(.8,.6,-.6,.8)*km/${BANKS.span}.,max(0.,lod-2.)).a-.5;
  bank*=smoothstep(${float(BANKS.from[0])},${float(BANKS.from[1])},length(km));
- return vec2(${METRES_PER_RANK}.*(${CONTRAST}*dot(t.rg-.5,pattern.xy)+${BANKS.contrast}*bank+patternFrame.z),
+ return vec2(${METRES_PER_RANK}.*(${CONTRAST}*dot(t.rg-.5,pattern.xy)+${BANKS.contrast}*bank*(1.-.6*vortexStreet)+patternFrame.z+wound),
    1.+pattern.z*(1.-clamp(t.b+${BANKS.crowns}*bank,0.,1.))+pattern.w);
 }
 // The threshold at a height, h from 0 at the base to 1 at the top of the layer.
 float patternCut(float cut,vec2 form,float h){return cut-form.x+${CLOSING}.*smoothstep(.9,1.04,form.y*h);}
 `;
+
+// streetAt of the shader, for the aircraft.
+export function streetAt(x, z, {x: ax, y: az}, share) {
+  const a = x * ax + z * az + STREET.shift[0],
+    b = z * ax - x * az + STREET.shift[1];
+  let along = 0,
+    over = 0,
+    more = 0;
+  for (let i = 0; i < 2; i++) {
+    const spin = 1 - 2 * i,
+      half = 0.5 * i,
+      u = a - (Math.floor(a / STREET.spacing - half + 0.5) + half) * STREET.spacing,
+      v = b - (spin * STREET.rows) / 2,
+      r = Math.hypot(u, v) / STREET.radius,
+      turn = spin * STREET.twist * Math.exp(-r * r);
+    along += u * Math.cos(turn) - v * Math.sin(turn) - u;
+    over += u * Math.sin(turn) + v * Math.cos(turn) - v;
+    more +=
+      STREET.arms * Math.exp(-0.7 * r * r) * Math.cos(Math.atan2(v, u) - spin * STREET.wind * Math.log(r + 0.06)) -
+      STREET.clear * Math.exp((-r * r) / STREET.eye ** 2);
+  }
+  return [x + share * (ax * along - az * over), z + share * (az * along + ax * over), share * more];
+}
 
 export function createPatterns() {
   const data = makePatterns(SIDE);
@@ -184,7 +230,8 @@ export function createPatterns() {
   const weights = new Vector4(),
     frame = new Vector4(1, 0, 0, 1);
   const now = [...PATTERNS.scattered.weights];
-  const uniforms = {patternMap: {value: map}, pattern: {value: weights}, patternFrame: {value: frame}};
+  const vortexStreet = {value: 0};
+  const uniforms = {vortexStreet, patternMap: {value: map}, pattern: {value: weights}, patternFrame: {value: frame}};
   const texel = (x, y, c) => data[4 * ((((y % SIDE) + SIDE) % SIDE) * SIDE + (((x % SIDE) + SIDE) % SIDE)) + c] / 255;
   function read(u, v, c) {
     const x = u * SIDE - 0.5,
@@ -219,17 +266,21 @@ export function createPatterns() {
     update(weather, dt, instant) {
       const target = this.name === 'auto' ? wanted(weather) : PATTERNS[this.name].weights;
       for (let i = 0; i < now.length; i++) now[i] = instant ? target[i] : MathUtils.damp(now[i], target[i], RESPONSE, dt);
+      const street = PATTERNS[this.name]?.street ?? 0;
+      vortexStreet.value = instant ? street : MathUtils.damp(vortexStreet.value, street, RESPONSE, dt);
       publish();
     },
     // patternAt and patternCut for the aircraft: metres in the frame that drifts with the clouds, h of the layer.
     cutAt(cut, x, z, h, out) {
       const kx = x * 0.001,
         kz = z * 0.001;
-      let a = kx,
-        b = kz;
+      const share = vortexStreet.value > 0.01 ? vortexStreet.value : 0,
+        [fromX, fromZ, wound] = share ? streetAt(kx, kz, frame, share) : [kx, kz, 0];
+      let a = fromX,
+        b = fromZ;
       for (const [much, s, t, u, v] of BENDS) {
-        a += much * Math.sin(kz * s + kx * u);
-        b += much * Math.sin(kx * t + kz * v);
+        a += much * Math.sin(fromZ * s + fromX * u);
+        b += much * Math.sin(fromX * t + fromZ * v);
       }
       const u = (a * frame.x + b * frame.y) / SPAN_KM,
         v = (b * frame.x - a * frame.y) / SPAN_KM;
@@ -238,8 +289,9 @@ export function createPatterns() {
         MathUtils.smoothstep(Math.hypot(kx, kz), ...BANKS.from);
       const shift =
         CONTRAST * ((read(u, v, 0) - 0.5) * weights.x + (read(u, v, 1) - 0.5) * weights.y) +
-        BANKS.contrast * bank +
-        frame.z;
+        BANKS.contrast * bank * (1 - 0.6 * share) +
+        frame.z +
+        wound;
       out.top = 1 + weights.z * (1 - MathUtils.clamp(read(u, v, 2) + BANKS.crowns * bank, 0, 1)) + weights.w;
       out.cut = cut - METRES_PER_RANK * shift + CLOSING * MathUtils.smoothstep(out.top * h, 0.9, 1.04);
       return out;

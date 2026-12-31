@@ -73,6 +73,9 @@ const f = (x) => x.toFixed(4),
   v = (c) => `vec3(${c.map(f).join(',')})`;
 // The sun on a cloud, before the share that reaches a sample.
 export const CLOUD_SUN = `cloudBeam*${v(NEAR_SUN)}*(1.+${f(NEAR_DUSK_GAIN)}*dusk)`;
+// The same for a pass that marches nothing: the sun and the plain sky on a cloud, with cloudShare as lightShare there.
+export const CLOUD_SOURCES = `vec3 cloudSun=mix(mix(vec3(1.,.959,.86),vec3(1.1,.48,.175),dusk)*uCloudBrightness*.285,${CLOUD_SUN},cloudShare);
+ vec3 cloudAir=mix(vec3(.285,.448,.79),vec3(.245,.20,.43),dusk)*uCloudAmbient;`;
 const glsl = `
 uniform vec2 cloudLook; // warmth of a low sun, share of this model
 uniform vec3 cloudTop,cloudBase,cloudGround,cloudBeam,skyEdge;

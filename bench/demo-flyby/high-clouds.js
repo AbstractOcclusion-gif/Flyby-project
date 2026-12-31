@@ -10,8 +10,12 @@ export const HIGH = Object.freeze({
   altocumulus: {label: 'Altocumulus', cover: [0.5, 0]},
   altostratus: {label: 'Altostratus', cover: [1, 0]},
   cirrus: {label: 'Cirrus', cover: [0, 0.6]},
+  // Drawn by sky-sights.js: how far each shows.
+  lenticular: {label: 'Lenticular', cover: [0, 0], lens: 1},
+  contrails: {label: 'Contrails', cover: [0, 0.2], trail: 1},
 });
 const BY_WEATHER = {clear: 'cirrus', 'cloudy 1': 'cirrus', building: 'altocumulus'}; // the others: none
+const TRAILS_IN = {clear: 1, 'cloudy 1': 1}; // the weather that brings contrails of itself
 const WIND = [16, 28], // m/s at the two decks
   VEER = 35, // degrees between the low wind and theirs
   RESPONSE = 0.35, // per second, of a cover to another weather
@@ -148,9 +152,15 @@ export async function createHighClouds(volume, windHeading, signal) {
   const sun = new Color();
   return {
     name: 'auto', // or a key of HIGH
+    lens: 0,
+    trail: 0,
     // weather: share of each state. beam: colour of the sun on the clouds.
     update(weather, dt, instant, beam) {
-      const wanted = [0, 0];
+      const wanted = [0, 0],
+        glide = (from, to) => (instant ? to : MathUtils.damp(from, to, RESPONSE, dt));
+      const pick = HIGH[this.name];
+      this.lens = glide(this.lens, pick?.lens ?? 0);
+      this.trail = glide(this.trail, pick ? (pick.trail ?? 0) : Object.entries(TRAILS_IN).reduce((sum, [state, share]) => sum + share * (weather[state] ?? 0), 0));
       if (this.name === 'auto')
         for (const [state, share] of Object.entries(weather))
           HIGH[BY_WEATHER[state] ?? 'none'].cover.forEach((c, i) => (wanted[i] += share * c));
