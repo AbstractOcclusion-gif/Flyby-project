@@ -4,6 +4,7 @@ import {createBuildings} from './buildings.js';
 import {patternGLSL} from './cloud-patterns.js';
 import {airGLSL, EARTH_RADIUS} from './open-sky.js';
 import {makeSeabed} from './seabed.js';
+import {stormGLSL} from './storm-sea.js';
 
 const BED = -4000, // m, far under any wave
   OFFSHORE = 4000; // m to a shore that is not there
@@ -11,21 +12,32 @@ const BED = -4000, // m, far under any wave
 export const SEA_RADIUS = 1250000, // m
   SEA_LEVELS = 18;
 const ROUGH = [4, 60]; // m across a pixel, between which waves are too fine to see and only roughen the water
+const GLOW = 0.6; // of the water's green in a thin crest
 const GLITTER = 1.15; // of the sun in unseen waves, beside that in the waves of the picture
 
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
 // In the place of the shelf and the seabed.
 const noShore = `
 const bool exposeBed=false,brightSurf=false;
-const float cutRadius=0.,uSurfAmplitude=0.;
+const float cutRadius=0.;
+StormWave storm;
 vec4 shoreField(vec2 p){return vec4(${f(OFFSHORE)},0.,0.,0.);}
-float shoreFoam(vec4 bed,vec2 p,float range,float footprint,vec2 chop,float lace,sampler2D pattern){return 0.;}
+// The foam of the breaking waves: solid on the crest, torn into lace behind it.
+float shoreFoam(vec4 bed,vec2 p,float range,float footprint,vec2 chop,float lace,sampler2D pattern){
+ float cover=clamp(storm.foam+storm.lip,0.,1.);
+ if(cover<.01)return 0.;
+ // Two larger sizes of the same lace, so that it stays torn from far and high.
+ vec2 turned=mat2(.77,.64,-.64,.77)*p;
+ float grain=.34*lace+.4*texture2D(pattern,turned*vec2(.019,.027)+chop*.05).r+.26*texture2D(pattern,turned.yx*vec2(.0031,.0083)+chop*.02).r;
+ return .92*smoothstep(.3,.85,cover*.62+(grain-.42)*1.7);
+}
 vec3 shallows(vec3 original,vec3 site,vec3 eye,vec3 normal,float pixel,float range,
               float shore,float fresnel,vec3 skyLight,float day,sampler2D pattern,out float bottomDepth){
  bottomDepth=-1.;
  return original;
 }`;
 export const openWaterGLSL = `
+${stormGLSL}
 ${noShore}
 ${patternGLSL}
 ${airGLSL}
@@ -70,8 +82,12 @@ export function openWater(source) {
     'float haze=1.-exp(-range*.000092)*(1.-smoothstep(10000.,19400.,range));',
     'float haze=airVeil(cameraPosition.y,0.,range);',
   );
+  patch('foam=max(foam,shore);',`foam=max(foam,shore);
+  // Light through the thin top of a wave about to break.
+  col=mix(col,vec3(.03,.27,.25)*(.3+.95*daylight),${f(GLOW)}*storm.lip*(1.-foam));`);
   return source;
 }
+const STORM_FADE = [45, 130]; // m, of the finest wave the mesh holds, between which the breaking ones sink into it
 const DROP = `dot(vWorld.xz-cameraPosition.xz,vWorld.xz-cameraPosition.xz)*${(0.5 / EARTH_RADIUS).toExponential(6)}`;
 // The water falls away with the round Earth, and its vertical leans away from the eye.
 export function roundSea(material) {
@@ -86,8 +102,20 @@ export function roundSea(material) {
     material.vertexShader.slice(0, last) +
     place.replace('vec4(vWorld, 1.0)', `vec4(vWorld-vec3(0.,${DROP},0.), 1.0)`) +
     material.vertexShader.slice(last + place.length);
+  // The storm's breaking waves: the mesh carries them where it is fine enough, the light everywhere.
+  patch('vertexShader', ' void main() {', `${stormGLSL}\n void main() {`);
+  patch('vertexShader', 'vec3 d = choppiness * field.derivative;', `float calm=calmSea(vSource);
+  field.height*=calm;field.shift*=calm;field.slope*=calm;field.derivative*=calm;
+  vec3 d = choppiness * field.derivative;`);
+  patch('vertexShader', 'field.height, choppiness * field.shift.y);', `field.height, choppiness * field.shift.y);
+  if((uSurfActive>.5||waterspout.w>0.)&&limit<${f(STORM_FADE[1])}){
+   StormWave wave=stormWave(vSource);
+   float drawn=1.-smoothstep(${STORM_FADE.map(f).join(',')},limit);
+   vWorld.y+=drawn*wave.height;
+   vWorld.xz+=drawn*wave.crestThrow*uSurfWindDirXZ;
+  }`);
   patch('fragmentShader', 'vec3 V = normalize(cameraPosition - vWorld);', `vec3 V = normalize(cameraPosition - vWorld + vec3(0.,${DROP},0.));`);
-  patch('fragmentShader', 'vec4 bed=shoreField(vWorld.xz);', `vec4 bed=shoreField(vWorld.xz);\n  n=normalize(n+vec3((vWorld.x-cameraPosition.x),0.,(vWorld.z-cameraPosition.z))/${f(EARTH_RADIUS)});`);
+  patch('fragmentShader', 'vec4 bed=shoreField(vWorld.xz);', `vec4 bed=shoreField(vWorld.xz);\n  storm=stormWave(vSource);\n  n=normalize(n/max(n.y,.2)-vec3(storm.slope.x,0.,storm.slope.y));\n  n=normalize(n+vec3((vWorld.x-cameraPosition.x),0.,(vWorld.z-cameraPosition.z))/${f(EARTH_RADIUS)});`);
 }
 
 // What scenery.js asks of the land, where there is none.

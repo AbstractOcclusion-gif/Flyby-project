@@ -71,6 +71,8 @@ const NOISE_IN_LIGHT = 0.005; // the fine noise shapes the edges. In the light i
 
 const f = (x) => x.toFixed(4),
   v = (c) => `vec3(${c.map(f).join(',')})`;
+// The sun on a cloud, before the share that reaches a sample.
+export const CLOUD_SUN = `cloudBeam*${v(NEAR_SUN)}*(1.+${f(NEAR_DUSK_GAIN)}*dusk)`;
 const glsl = `
 uniform vec2 cloudLook; // warmth of a low sun, share of this model
 uniform vec3 cloudTop,cloudBase,cloudGround,cloudBeam,skyEdge;
@@ -113,7 +115,7 @@ export function relight(source) {
     ` // At night the front keeps its own faint colours.
  float lightShare=cloudLook.y*flightLight.w;
  vec3 lobes=cloudPhase(mu);
- solar=mix(solar/(.98+forward*1.6),cloudBeam*${v(NEAR_SUN)}*(1.+${f(NEAR_DUSK_GAIN)}*dusk),lightShare);
+ solar=mix(solar/(.98+forward*1.6),${CLOUD_SUN},lightShare);
  // The far clouds sink into the same colour as the sea and the edge of the dome.
  mist=skyEdge;
  float trans=1.,moment=0.,lastStep=0.;`,

@@ -175,6 +175,7 @@ async function start() {
     oak,
     renderer,
   );
+  if (tornado) scenery.waterspout.value = tornado.foot;
   const rays = sunlight(renderer, view, volume, undefined, scenery.streets);
   shower.connect(scene, scenery, camera, renderer);
   $('colourCheck').onchange = () => {
@@ -1447,7 +1448,7 @@ async function start() {
     lab.begin();
     openSky?.update(w, animation, !running && !watching, camera, system.day.sunDir.y);
     highClouds?.update(w, animation, !running && !watching, volume.uniforms.cloudBeam.value);
-    tornado?.update(animation, storm > 0.5 && $('twister').checked, camera, system.day.lightDir, focus, active.vel, yaw, weather.windHeading);
+    tornado?.update(animation, storm > 0.5 && $('twister').checked, camera, system.day.lightDir, focus, active.vel, yaw, weather.windHeading, scenery.height);
     const image = rays.draw(
       scene,
       camera,

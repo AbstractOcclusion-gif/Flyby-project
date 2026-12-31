@@ -12,7 +12,9 @@ import {createSeaLight} from './sea-light.js';
 import {seaTargets, advanceSea} from './sea-state.js';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {tileSizes} from './spectrum.js';
-import {bindWaves} from './waves.js';
+import {bindWaves, RELIEF} from './waves.js';
+import {createStormSea} from './storm-sea.js';
+import {createStormSpray} from './storm-spray.js';
 import * as T from 'three';
 import {createOceanSurface, OCEAN_PRESETS} from '../../src/water/ocean-surface.js';
 import {skyFromWeather} from '../../src/water/sky-binding.js';
@@ -206,7 +208,7 @@ export async function createScenery(
       gridResolution: 40,
       finestCellMeters: 0.72,
       outerRadiusMeters: 25000,
-      ...(place.open && {outerRadiusMeters: SEA_RADIUS, maxLevels: SEA_LEVELS}),
+      ...(place.open && {gridResolution: 56, outerRadiusMeters: SEA_RADIUS, maxLevels: SEA_LEVELS}),
     },
     settings: {...OCEAN_PRESETS.rolling, swellLength: 76},
   });
@@ -244,9 +246,12 @@ export async function createScenery(
     .replace('float range = length(vSource);', 'float range = distance(cameraPosition.xz,vSource);')
     .replace(
       'max(distance(vSource, cameraPosition.xz) * .032, range * .047)',
-      'max(cameraPosition.y*.042, range*.172)',
+      `max(cameraPosition.y*.042, range*${RELIEF})`,
     );
-  const field = bindWaves(material);
+  const storm = place.open ? createStormSea() : null;
+  if (storm) Object.assign(material.uniforms, storm.uniforms);
+  const spray = storm && createStormSpray(scene, storm, volume.uniforms.flightLight);
+  const field = bindWaves(material, storm);
   if (!place.open) material.vertexShader = limitBreakers(material.vertexShader);
   else Object.assign(material.uniforms, volume.patterns.uniforms, {shadeGrid, cut, seaWind: {value: 0}});
   const base = material.fragmentShader.split('  float fold =')[0];
@@ -311,6 +316,7 @@ export async function createScenery(
   const controls = {foam: 1, glint: 1};
   return {
     controls,
+    waterspout: storm?.uniforms.waterspout,
     saveSupports,
     traffic: port?.traffic,
     harbourOptions,
@@ -377,6 +383,8 @@ export async function createScenery(
       // sea states and manual heights deliberately bypass that multiplier.
       sea.update(dt, this.mode === 'auto' ? undefined : 0, camera.position, weather.windHeading);
       if (material.uniforms.windAuto) material.uniforms.windAuto.value = this.mode === 'auto';
+      storm?.update(heights, material.uniforms.heading.value, material.uniforms.clock.value);
+      spray?.update();
       field.sync(heights);
       port?.update(camera, dt);
       terrain.update(camera, heights, controls.foam, dt);
