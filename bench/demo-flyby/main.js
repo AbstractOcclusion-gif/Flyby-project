@@ -37,7 +37,7 @@ import {descent} from './crash/vehicle.js';
 import {loadAircraft} from './aircraft.js';
 import {loadCumulus} from '../../src/weather/three/cumulus.js';
 import {createScenery} from './scenery.js';
-import {createOpenSky} from './open-sky.js';
+import {createOpenSky, SEA_FOG} from './open-sky.js';
 import {createTornado} from './tornado.js';
 import {createSkySights} from './sky-sights.js';
 import {createOwnContrail} from './own-contrail.js';
@@ -1428,7 +1428,7 @@ async function start() {
     haze.density =
       0.0008 +
       mist * (0.031 + 0.004 * Math.sin(5.2 * t) + 0.002 * Math.sin(10.3 * t)) +
-      (bankActive ? banks.near : fog * 0.009) +
+      (place.open ? fog * SEA_FOG.near * Math.exp(-camera.position.y / SEA_FOG.top) : bankActive ? banks.near : fog * 0.009) +
       storm * 0.002;
     haze.color
       .set(0xc2d6e8)

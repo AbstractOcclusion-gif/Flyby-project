@@ -28,9 +28,18 @@ const SCATTERS = [0.045, 0.105, 0.25],
   LEVEL_AIR = 35,
   HAZE_TOP = 3500; // m
 // The base is torn. A flat one thins out evenly, and first where the view through it is shortest: from inside it opened
-// as a round hole straight below. lift: share of the layer that its highest gaps reach. edge: over which it fades. sizes:
+// as a round hole straight below. lift: share of the layer that its highest gaps reach. fair: of that
+// where hardly any cloud is, since fair clouds have flat bases. full: cover, from which on it grows and is whole. edge: over which it fades. sizes:
 // m of the three noises, and the range of them that is used.
-const BASE = {lift: 0.17, edge: 0.05, sizes: [1900, 530, 170], from: 0.36, to: 0.64};
+const BASE = {lift: 0.21, fair: 0.24, full: [0.2, 0.55], edge: 0.05, sizes: [1900, 530, 170], from: 0.36, to: 0.64};
+// Shares of the steps of a ray between which it begins to spread those left evenly over its way. Without this the edge of
+// one cloud took them all, and the cloud behind it was cut out round that edge.
+const PACE = {from: 0.3, to: 0.75, most: 420}; // most: m, longest step it asks for
+// Sea fog lies on the water, with clear air over it. Nothing but the haze of the front draws it: the banks of fog.js follow
+// valleys. thickness: per metre at the water, for some 250 m of view. top: m, over which it thins out e times. near: the
+// same thickness for the aircraft, by the host's fog convention.
+export const SEA_FOG = {thickness: 0.013, top: 90, near: 0.008};
+const FOG_SWELL = [5200, 1700]; // m, sizes of the swells on the top of sea fog
 const TOP_LIGHT = [150, 260]; // m into a cloud from the height where all tops end, that dim the sun and the sky e times
 const STARS = [16000, 42000]; // m of height, between which they come out by day
 
@@ -52,6 +61,7 @@ float airVeil(float a,float b,float metres){
 
 const farGLSL = `
 uniform float farSteps,farReach,farPixel; // farPixel: metres across a pixel, for each metre away
+uniform float veilTop,fogShare;
 ${airGLSL}
 // The map of the light knows towers, not the height at which a pattern ends them all: without this a full deck lies in
 // the shade of clouds that are not there. Sun and sky that reach a sample from that height.
@@ -59,11 +69,25 @@ vec2 openTop(float h,float top){
  float under=max(0.,1./top-h)*uCloudThickness;
  return exp(-under/vec2(${f(TOP_LIGHT[0])}*max(.2,sunDirection.y),${f(TOP_LIGHT[1])}));
 }
-float tornBase(vec3 p,float h){
+// The height of the veil under the front. Sea fog seen from over it lies in swells and thin places.
+float unevenTop(vec3 eye,vec3 dir){
+ float over=smoothstep(1.2,3.,eye.y/veilTop)*fogShare;
+ if(over<=0.||dir.y>-.002)return veilTop;
+ float at=(eye.y-veilTop)/-dir.y,pixel=at*farPixel/-dir.y; // m of fog under a pixel, along the view
+ vec2 p=(eye+dir*at).xz;
+ // What is smaller than a pixel would sparkle.
+ vec2 shown=(1.-smoothstep(vec2(.06),vec2(.25),pixel/vec2(${f(FOG_SWELL[0])},${f(FOG_SWELL[1])})));
+ float swell=.5+1.24*shown.x*(textureLod(eddy,vec3(p.x,0.,p.y)/${f(FOG_SWELL[0])},0.).w-.5)
+  +.7*shown.y*(textureLod(eddy,vec3(p.y,900.,p.x)/${f(FOG_SWELL[1])},0.).w-.5);
+ return veilTop*mix(1.,mix(.45,1.8,smoothstep(.2,.8,swell)),over);
+}
+float tornBase(vec3 p,float h,float blur){
  if(h>${f(BASE.lift + BASE.edge)})return 1.;
- float torn=.5*textureLod(eddy,vec3(p.xz/${f(BASE.sizes[0])},.37),0.).w+.32*textureLod(eddy,vec3(p.zx/${f(BASE.sizes[1])},.71),0.).w
-  +.18*textureLod(eddy,p/${f(BASE.sizes[2])},0.).w;
- float lift=${f(BASE.lift)}*smoothstep(${f(BASE.from)},${f(BASE.to)},torn);
+ // Tears smaller than the look at them, m, would leave grain.
+ vec2 fine=vec2(.32,.18)*(1.-smoothstep(vec2(.12),vec2(.35),blur/vec2(${f(BASE.sizes[1])},${f(BASE.sizes[2])})));
+ float torn=.5+.5*(textureLod(eddy,p/${f(BASE.sizes[0])},0.).w-.5)+fine.x*(textureLod(eddy,p.zxy/${f(BASE.sizes[1])},0.).w-.5)
+  +fine.y*(textureLod(eddy,p/${f(BASE.sizes[2])},0.).w-.5);
+ float lift=${f(BASE.lift)}*mix(${f(BASE.fair)},1.,smoothstep(${f(BASE.full[0])},${f(BASE.full[1])},amount))*smoothstep(${f(BASE.from)},${f(BASE.to)},torn);
  return smoothstep(lift,lift+${f(BASE.edge)},h);
 }
 // Where a ray meets a height above the round sea: y0+dy*t+bend*t*t=0. x>y: never.
@@ -120,7 +144,7 @@ const farMarch = `
    vec2 weatherCell=textureLod(tCloudWeather,(p.xz+uCloudOffset*.4)/uCloudMapScale,0.).rg;
    float d=c.r*1030.-720.-cutHere+(weatherCell.r-.5)*106.+(weatherCell.g-.4)*100.*smoothstep(.52,.9,h);
    float soft=${f(SOFTEN)}*lod;
-   float mass=smoothstep(-38.-soft,109.+soft,d)*tornBase(p,h)*(1.-smoothstep(.95,1.,h));
+   float mass=smoothstep(-38.-soft,109.+soft,d)*tornBase(p,h,blur)*(1.-smoothstep(.95,1.,h));
    if(mass<.002)continue;
    float inward=${f(SUNK)}*soft;
    vec4 shadeRank=textureLod(shadeGrid,vec3(p.xz/span+.5,shown),max(0.,lod-1.))*1030.-720.-cutHere+inward;
@@ -164,7 +188,12 @@ function reachOut(source) {
     sunOpen=max(sunOpen,fromTop.x);
     skyOpen=max(skyOpen,fromTop.y);`,
   );
-  patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*tornBase(p,h)');
+  patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*tornBase(p,h,at*max(farPixel,.012))');
+  patch(
+    '  float skip=clamp(',
+    `  localStep=max(localStep,min(${f(PACE.most)},(min(end,${f(NEAR)})-t)/max(1.,flightSteps-float(i))*smoothstep(${f(PACE.from)},${f(PACE.to)},float(i)/flightSteps)));
+  float skip=clamp(`,
+  );
   // A ray that misses the near layer may still meet the far one.
   patch(
     ' float visible=depth>=infinityDepth?range:min(range,length(ray));',
@@ -176,9 +205,12 @@ function reachOut(source) {
  bool distant=stretchA.y>stretchA.x||stretchB.y>stretchB.x;`,
   );
   patch('if(end<=t ||', 'if((end<=t&&!distant) ||');
-  const veil = `airBetween(eye.y,eye.y+dir.y*DIST,${f(AIR.frontTop)})`;
-  patch('float veil=1.-exp(-visible*front.y);', `float veil=1.-exp(-visible*front.y*${veil.replace('DIST', 'visible')});`);
-  patch('veil=1.-exp(-dist*front.y);', `veil=1.-exp(-min(dist,range)*front.y*${veil.replace('DIST', 'min(dist,range)')});`);
+  const veil = `airBetween(eye.y,eye.y+dir.y*DIST,unevenTop(eye,dir))`;
+  patch('float veil=1.-exp(-visible*front.y);', `// Sea fog goes on past the clouds' range, the veil of a front does not.
+ float veilRange=mix(range,farReach,fogShare),inVeil=depth>=infinityDepth?veilRange:min(veilRange,length(ray));
+ float veil=1.-exp(-inVeil*front.y*${veil.replace('DIST', 'inVeil')});`);
+  patch('veil=1.-exp(-dist*front.y);', `dist=min(veilRange,mix(inVeil,moment/max(.001,1.-trans),1.-trans));
+ veil=1.-exp(-dist*front.y*${veil.replace('DIST', 'dist')});`);
   // The dark of a front is that of the sky under it. Over its tops the sun shines.
   patch('mix(vec3(1.),vec3(.16,.204,.30),front.x)', 'mix(vec3(1.),vec3(.16,.204,.30),front.x*(1.-overTops))');
   patch(
@@ -237,7 +269,7 @@ export function createOpenSky(volume, view, windHeading) {
   const patterns = createPatterns(),
     light = createCloudLight(volume.horizon);
   patterns.align(windHeading);
-  const u = {farSteps: {value: FAR_STEPS}, farReach: {value: REACH.low}, farPixel: {value: 0.005}};
+  const u = {farSteps: {value: FAR_STEPS}, farReach: {value: REACH.low}, farPixel: {value: 0.005}, veilTop: {value: AIR.frontTop}, fogShare: {value: 0}};
   Object.assign(volume.uniforms, patterns.uniforms, light.uniforms, u);
   volume.fragmentShader = reachOut(relight(layOut(volume.fragmentShader)));
   volume.maxDistance = HIT_RANGE;
@@ -254,6 +286,8 @@ export function createOpenSky(volume, view, windHeading) {
     update(weather, dt, instant, camera, sun) {
       patterns.update(weather, dt, instant);
       const {front, amount} = volume.uniforms;
+      u.fogShare.value = weather.foggy ?? 0;
+      u.veilTop.value = MathUtils.lerp(AIR.frontTop, SEA_FOG.top, u.fogShare.value);
       const {uCloudBottom, uCloudThickness} = view.sky.cloudUniforms,
         top = uCloudThickness.value * patterns.uniforms.patternFrame.value.w;
       const under = 1 - MathUtils.smoothstep((camera.position.y - uCloudBottom.value) / top, 0.5, 1.1);

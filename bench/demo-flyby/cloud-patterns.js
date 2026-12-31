@@ -61,7 +61,7 @@ const BY_WEATHER = {
   overcast: 'sea',
   rainy: 'closed',
   stormy: 'scattered',
-  foggy: 'sea',
+  foggy: 'fair',
   snowy: 'open',
 };
 

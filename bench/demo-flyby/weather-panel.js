@@ -1,5 +1,6 @@
 import {bindGlow} from './city-glow.js';
 import {bindClock} from './clock.js';
+import {place} from './place.js';
 import {MathUtils} from 'three';
 const {clamp, lerp} = MathUtils;
 const $ = (id) => document.getElementById(id);
@@ -24,7 +25,7 @@ export const COVER_BY_STATE = Object.freeze({
   overcast: 100,
   rainy: 87,
   stormy: 96,
-  foggy: 58,
+  foggy: place.open ? 12 : 58, // over the sea its fog lies under an open sky
   snowy: 84,
 });
 export function bindWeather({system, weather, volume, view, air, rays, close, choose, isRunning, followWind, onFront}) {

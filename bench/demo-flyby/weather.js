@@ -1,6 +1,7 @@
 import {place} from './place.js';
 import {attachCityGlow} from './city-glow.js';
 import {CLEAR_WIND} from './sea-state.js';
+import {SEA_FOG} from './open-sky.js';
 import {makeCover, attachSky, sunlight} from './light.js';
 import {createWeatherSystem, DEFAULT_WEATHER_STATES} from '../../src/weather/index.js';
 import {createThreeWeather} from '../../src/weather/three/index.js';
@@ -12,7 +13,7 @@ export function setFront(out, w, bankActive) {
   const {stormy: storm, rainy: rain, snowy: snow, foggy: fog, building = 0} = w;
   return out.set(
     storm + 0.67 * rain + 0.3 * snow + 0.35 * fog + 0.48 * w.overcast + 0.14 * w['cloudy 3'] + BUILDING.darkness * building,
-    0.00027 * rain + 0.0005 * storm + 0.00039 * snow + 0.0028 * (bankActive ? 0 : fog) + 0.00015 * w.overcast + BUILDING.veil * building,
+    0.00027 * rain + 0.0005 * storm + 0.00039 * snow + (place.open ? SEA_FOG.thickness : bankActive ? 0 : 0.0028) * fog + 0.00015 * w.overcast + BUILDING.veil * building,
     storm + 0.25 * w.overcast,
     0.61 * snow + fog,
   );

@@ -257,6 +257,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     layerBefore: {value: null},
     layerSize: {value: layerSize},
     inverseProjection: uniforms.inverseProjection,
+    sceneDepth: uniforms.sceneDepth,
     cameraWorld: uniforms.cameraWorld,
     viewProjectionBefore: {value: history.viewProjection},
     uCloudBottom: uniforms.uCloudBottom,
@@ -280,7 +281,9 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    varying vec2 screenUV;
    uniform sampler2D layerNow, layerBefore;
    #ifdef CACHED_CLOUDS
-   uniform highp sampler2D hitNow;
+   uniform highp sampler2D hitNow, sceneDepth;
+   const float SAME_SCENE = 1.15;  // factor between two distances of the scene up to which they are one surface
+   const float GAP = .98;          // a distance past this share of the range is a gap between clouds
    uniform vec3 motion;
    uniform float moved; // m, the way of the camera since the last frame
    #endif
@@ -289,17 +292,36 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
    uniform float uCloudBottom, uCloudThickness;
    uniform float kept;   // share of the frames before that is kept (0 on the first frame)
    const float LEVEL_RAY = .0001;   // view direction y under which a ray never leaves its height
+   #ifdef CACHED_CLOUDS
+   float sceneAt(vec2 uv) {   // m, how far the scene lets this pixel see
+    vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, texture2D(sceneDepth, uv).r * 2.0 - 1.0, 1.0);
+    return length(view.xyz / view.w);
+   }
+   #endif
    void main() {
     vec4 now = texture2D(layerNow, screenUV), low = now, high = now, mean = vec4(0.0);
-    float nearest = 1.0;
+    #ifdef CACHED_CLOUDS
+    float hitHere = texture2D(hitNow, screenUV).r, nearest = hitHere, sceneHere = sceneAt(screenUV), shares = 0.0;
+    #endif
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
      vec4 beside = texture2D(layerNow, screenUV + vec2(float(x), float(y)) / layerSize);
-     low = min(low, beside); high = max(high, beside);
+     float share = float((2 - abs(x)) * (2 - abs(y))) / 16.0;
      #ifdef CACHED_CLOUDS
-     nearest = min(nearest, texture2D(hitNow, screenUV + vec2(float(x), float(y)) / layerSize).r);
+     // Where land cuts a cloud off, only the pixels on the same side of its edge speak for this one: together they left a rim
+     // round the land.
+     vec2 uv = screenUV + vec2(float(x), float(y)) / layerSize;
+     float hit = texture2D(hitNow, uv).r, scene = sceneAt(uv);
+     nearest = min(nearest, hit);
+     float front = min(scene, sceneHere), back = max(scene, sceneHere), cloud = max(step(hit, GAP) * hit, step(hitHere, GAP) * hitHere);
+     if (front < cloud * CLOUD_RANGE && back > SAME_SCENE * front) continue;
+     shares += share;
      #endif
-     mean += beside * float((2 - abs(x)) * (2 - abs(y))) / 16.0;
+     low = min(low, beside); high = max(high, beside);
+     mean += beside * share;
     }
+    #ifdef CACHED_CLOUDS
+    mean /= max(shares, .0001);
+    #endif
     // Where this pixel's cloud was last frame: the point where its ray enters the layer, or a little way out along
     // a ray that starts inside it.
     vec4 view = inverseProjection * vec4(screenUV * 2.0 - 1.0, 1.0, 1.0);
