@@ -2,6 +2,7 @@
 // Unity island (scripts/bake-island.py). Lit as Collioure's ground is, under the clouds and in the air of the open sky.
 import * as T from 'three';
 import {configureTexture, createDataTexture} from '../../src/core/data-texture.js';
+import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {loadPacked} from './coast.js';
 import {GROUND_LAYER, loadGroundColours} from './ground-detail.js';
 import {ISLAND, SAND, SHADE, SHORE_MAP, beachGLSL, castShade, isleShadeGLSL} from './isle.js';
@@ -74,15 +75,28 @@ float grain(vec2 p){
  vec4 h=fract(sin(vec4(i.x+i.y*57.,i.x+1.+i.y*57.,i.x+(i.y+1.)*57.,i.x+1.+(i.y+1.)*57.))*43758.5453);
  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
 }
+// Two turned sizes of it: the squares of its grid do not show.
+float land(vec2 p){
+ return clamp(.5+1.35*(.62*grain(mat2(.8,.6,-.6,.8)*p)+.38*grain(mat2(1.2,-1.7,1.7,1.2)*p)-.5),0.,1.);
+}
 uniform highp sampler2DArray groundMaps;
 uniform vec3 groundMean[5];
 vec2 siteDx,siteDy;
+${APERIODIC_GLSL}
 // The light and dark of a ground photo, 1 on the whole. Its smaller copies fade to 1 by themselves.
 vec3 skin(int layer,vec2 p,vec2 dx,vec2 dy,float tile){
  const mat2 turned=mat2(${[Math.cos(SKIN.turn), Math.sin(SKIN.turn), -Math.sin(SKIN.turn), Math.cos(SKIN.turn)].map((x) => f(x / SKIN.far)).join(',')});
  p/=tile;dx/=tile;dy/=tile;
- vec3 near=textureGrad(groundMaps,vec3(p,float(layer)),dx,dy).rgb,far=textureGrad(groundMaps,vec3(turned*p,float(layer)),turned*dx,turned*dy).rgb;
- return near/groundMean[layer]*mix(vec3(1.),far/groundMean[layer],${f(SKIN.share)});
+ vec3 mean=groundMean[layer],near=vec3(1.);
+ // From higher up its small copy is one even colour.
+ if(max(dot(dx,dx),dot(dy,dy))<.2)near=textureGrad(groundMaps,vec3(p,float(layer)),dx,dy).rgb/mean;
+ // The large copy is what one sees from the air: it never repeats.
+ p=turned*p;dx=turned*dx;dy=turned*dy;
+ OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(p,2.52);
+ vec3 w=oceanAperiodicVarianceWeights(tri.weights),far=(textureGrad(groundMaps,vec3(oceanAperiodicSampleUv(p,tri.vertex0),float(layer)),dx,dy).rgb-mean)*w.x
+  +(textureGrad(groundMaps,vec3(oceanAperiodicSampleUv(p,tri.vertex1),float(layer)),dx,dy).rgb-mean)*w.y
+  +(textureGrad(groundMaps,vec3(oceanAperiodicSampleUv(p,tri.vertex2),float(layer)),dx,dy).rgb-mean)*w.z;
+ return near*max(vec3(.3),1.+${f(SKIN.share)}*far/mean);
 }
 ${beachGLSL}
 void main(){
@@ -92,27 +106,22 @@ void main(){
  float range=distance(site,cameraPosition),pixel=max(length(dFdx(site)),length(dFdy(site)));
  float lake=smoothstep(.94,.985,g.w);
  // Noise at three sizes, each gone before its grains are finer than a pixel.
- float wide=grain(site.xz/310.),mid=mix(grain(site.xz/47.),.5,smoothstep(14.,40.,pixel)),small=mix(grain(site.xz/8.3+site.y*.05),.5,smoothstep(2.5,7.,pixel)),fine=mix(grain(site.xz/1.7+site.y*.3),.5,smoothstep(.5,1.5,pixel));
+ float wide=land(site.xz/310.),mid=mix(land(site.xz/47.),.5,smoothstep(14.,40.,pixel)),small=mix(grain(site.xz/8.3+site.y*.05),.5,smoothstep(2.5,7.,pixel)),fine=mix(grain(site.xz/1.7+site.y*.3),.5,smoothstep(.5,1.5,pixel));
  float steep=length(s);
  vec2 bump=vec2(small-.5,grain(site.zx/8.3+7.)-.5)*(1.-smoothstep(2.5,7.,pixel));
  vec3 n=normalize(vec3(-s.x+bump.x*.35,1.,-s.y+bump.y*.35));
- // Pastures between hedges on the low gentle ground, laurel woods in the valleys and on the slopes, heath above, bare lava on what is steep.
- vec2 q=mat2(.83,.56,-.56,.83)*site.xz+vec2(38.,-31.)*(vec2(wide,grain(site.zx/290.))-.5)*3.;
- vec2 field=q/vec2(168.,104.);field.x+=.5*mod(floor(field.y),2.);
- float parcel=fract(sin(dot(floor(field),vec2(12.9898,78.233)))*43758.5453);
- vec2 edge=(.5-abs(fract(field)-.5))*vec2(168.,104.);
- float hedge=(1.-smoothstep(2.5,5.5+pixel*.6,min(edge.x,edge.y)))*(1.-smoothstep(9.,30.,pixel));
- vec3 pasture=mix(vec3(.075,.148,.030),vec3(.128,.170,.050),parcel)*(.86+.28*mid);
- pasture=mix(pasture,vec3(.17,.135,.062),step(.86,parcel)*.7);
+ // Meadows on the low gentle ground, laurel woods in the valleys and on the slopes, heath above, bare lava on what is steep.
+ vec3 meadow=mix(vec3(.082,.140,.034),vec3(.120,.158,.052),smoothstep(.25,.75,.5*wide+.5*mid));
+ meadow=mix(meadow,vec3(.155,.130,.062),.65*smoothstep(.56,.8,.55*grain(mat2(.6,.8,-.8,.6)*site.xz/150.)+.45*mid));
  float crowns=.5*mid+.5*small;
  vec3 wood=mix(vec3(.017,.042,.014),vec3(.046,.088,.026),crowns)*(.8+.4*fine);
  vec3 heath=mix(vec3(.092,.098,.045),vec3(.120,.088,.058),wide)*(.75+.5*small);
  vec3 lava=mix(vec3(.068,.055,.043),vec3(.165,.122,.084),.55*wide+.45*small);
- float farmed=(1.-smoothstep(300.,520.,site.y+190.*(wide-.5)))*(1.-smoothstep(.22,.42,steep));
+ float low=(1.-smoothstep(300.,520.,site.y+190.*(wide-.5)))*(1.-smoothstep(.22,.42,steep));
  float wooded=max(smoothstep(.34,.62,g.w+.5*(wide-.5)+.25*(mid-.5)),smoothstep(.24,.48,steep));
- wooded=max(wooded*(1.-farmed*.55),hedge*farmed);
+ wooded*=1.-low*.4;
  float high=smoothstep(${TREELINE.map(f).join(',')},site.y+260.*(wide-.5)+90.*(mid-.5));
- vec3 base=mix(mix(heath,pasture,max(farmed,1.-smoothstep(500.,900.,site.y))),wood,wooded*(1.-high));
+ vec3 base=mix(mix(heath,meadow,max(low,1.-smoothstep(500.,900.,site.y))),wood,wooded*(1.-high));
  float bare=smoothstep(.72,1.12,steep+.5*(small-.5)+.35*(mid-.5)+.25*high);
  bare=max(bare,smoothstep(1500.,1900.,site.y+160.*(mid-.5))*.8);
  base=mix(base,lava,bare);

@@ -15,6 +15,7 @@ const MIN_GRID_RESOLUTION = 8;                           // LargeWaterClipmap.Mi
 const MIN_LEVELS = 2, MAX_LEVELS = 12;                   // ClipmapMinLevels / ClipmapMaxLevels
 const SNAP_CELL_MULTIPLE = 2;                            // each level snaps to 2*cell so its even cells align with the coarser level
 const HOLE_MARGIN_CELLS = 2;                             // shrink each level's hole so it overlaps the finer level (no seam gap)
+const CUT_OVERLAP_CELLS = 0.05;                          // a level runs on under the edge of the finer one by this much: no pinholes
 const MORPH_BAND_FRACTION = 0.5;                         // fraction of the annulus half-width used for the edge geomorph
 // Finer levels get a larger toward-camera depth nudge so they win where they overlap a coarser one (Unity: per-level depthBias).
 // Expressed in polygon-offset units (smallest resolvable depth steps) per level of fineness.
@@ -62,7 +63,7 @@ export function resolveLevelCount(gridResolution, finestCellMeters, outerRadiusM
 }
 
 export class OceanClipmap {
-  // material: the shared ocean surface ShaderMaterial; it must expose uMorphStart / uMorphScale uniforms.
+  // material: the shared ocean surface ShaderMaterial; it must expose uMorphStart / uMorphScale / uFinerLevel uniforms.
   constructor(scene, material, settings = {}) {
     const s = { ...CLIPMAP_DEFAULTS, ...settings };
     const m = Math.max(MIN_GRID_RESOLUTION, s.gridResolution); this.gridResolution = m + (m & 1);   // forced even (symmetric hole)
@@ -91,6 +92,11 @@ export class OceanClipmap {
       entry.depthBiasUnits = DEPTH_BIAS_UNITS_PER_LEVEL * (this.levelCount - 1 - level);
       entry.mesh.onBeforeRender = () => {
         material.uniforms.uMorphStart.value = entry.morphStart; material.uniforms.uMorphScale.value = entry.morphScale;
+        // Where the finer level lies this one is cut out: near its edge that one is only half morphed, and this one poked
+        // through it as a ring round the camera. Its edge is on this level's lattice, so the cut leaves no gap.
+        const finer = this.levels[level - 1], cut = material.uniforms.uFinerLevel.value;
+        if (finer) cut.set(finer.mesh.position.x, finer.mesh.position.z, (this.gridResolution / 2 - CUT_OVERLAP_CELLS) * finer.cellSize);
+        else cut.set(0, 0, 0);
         material.uniformsNeedUpdate = true;
         material.polygonOffset = true; material.polygonOffsetFactor = 0; material.polygonOffsetUnits = entry.depthBiasUnits; };
       entry.mesh.renderOrder = this.levelCount - level;    // finer levels draw first where they overlap a coarser one

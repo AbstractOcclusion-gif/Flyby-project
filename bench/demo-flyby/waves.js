@@ -43,7 +43,7 @@ export function bindWaves(material, storm) {
     .replace(
       /  band\(field,.*\n  band\(field,.*/,
       (u.shower ? '  windPulse=windAuto?windFront(vSource):0.;' : '') +
-        '  if(limit<318.)addWaves(field,vSource,limit);',
+        '  if(limit<350.)addWaves(field,vSource,limit);',
     );
   return {
     // The wake mesh runs on the same sea bands and uses the same camera

@@ -15,7 +15,7 @@ export const SEA_RADIUS = 1250000, // m
 const ROUGH = [4, 60]; // m across a pixel, between which waves are too fine to see and only roughen the water
 const LINES = [9, 40]; // m across a pixel, between which the breaking fronts no longer stand out as lines
 const GLOW = 0.6; // of the water's green in a thin crest
-const FAR_TILES = 4; // m across a pixel
+const FAR_TILES = [1.5, 3]; // log2 of m across a pixel
 const GLITTER = 1.15; // of the sun in unseen waves, beside that in the waves of the picture
 
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
@@ -27,12 +27,16 @@ StormWave storm;
 vec4 shoreField(vec2 p){return vec4(${f(OFFSHORE)},0.,0.,0.);}
 // The foam of the breaking waves: solid on the crest, torn into lace behind it.
 float shoreFoam(vec4 bed,vec2 p,float range,float footprint,vec2 chop,float lace,sampler2D pattern){
+ // Taken before any return: a tablet has no derivatives to read a texture with at the edge of a branch.
+ vec2 dx=dFdx(p),dy=dFdy(p);
  float cover=clamp(storm.foam+storm.lip,0.,1.);
  float deep=isleDepth(p),run=1.6+.5*isleSea;
  if(cover<.01&&deep>3.*run)return 0.;
  // Two larger sizes of the same lace, so that it stays torn from far and high.
- vec2 turned=mat2(.77,.64,-.64,.77)*p;
- float grain=.34*lace+.4*texture2D(pattern,turned*vec2(.019,.027)+chop*.05).r+.26*texture2D(pattern,turned.yx*vec2(.0031,.0083)+chop*.02).r;
+ const mat2 turn=mat2(.77,.64,-.64,.77);
+ vec2 turned=turn*p,wide=vec2(.019,.027),wider=vec2(.0031,.0083);
+ dx=turn*dx;dy=turn*dy;
+ float grain=.34*lace+.4*textureGrad(pattern,turned*wide+chop*.05,dx*wide,dy*wide).r+.26*textureGrad(pattern,turned.yx*wider+chop*.02,dx.yx*wider,dy.yx*wider).r;
  float foam=.92*smoothstep(.3,.85,cover*.62+(grain-.42)*2.3)*smoothstep(0.,.25,cover)*(1.-.6*smoothstep(${LINES.map(f).join(',')},footprint));
  // The surf of the island: white at the rocks, and lines of it that run in.
  if(deep<3.*run){
@@ -95,17 +99,23 @@ export function openWater(source) {
     `float pixel=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));
   float openSky=openAbove(cloudUv,pixel).r;`,
   );
-  // Seen from far the largest waves of the picture are all that is left: they take the tiling that never repeats.
-  patch('vec4 d=texture2D(waves,largeUv-vec2(clock*12./flightTiles.w,0.))-.5;', `vec4 d;
-  float seaPixel=max(length(dFdx(p)),length(dFdy(p)));
-  vec2 largeDrift=largeUv-vec2(clock*12./flightTiles.w,0.);
-  if(seaPixel>${f(FAR_TILES)}){
+  // Seen from far the largest waves of the picture are all that is left: they take over the tiling that never repeats.
+  // Both cross over a wide band, by shares whose squares add to 1, so that the sea keeps its roughness all the way.
+  patch('vec4 d=texture2D(waves,largeUv-vec2(clock*12./flightTiles.w,0.))-.5;', `float seaPixel=max(length(dFdx(p)),length(dFdy(p)));
+  float turn=1.5708*smoothstep(${FAR_TILES.map(f).join(',')},log2(seaPixel)),nearShare=cos(turn),farShare=sin(turn);
+  vec2 largeDrift=largeUv-vec2(clock*12./flightTiles.w,0.),largeDx=dFdx(largeUv),largeDy=dFdy(largeUv);
+  vec4 d=vec4(0.);
+  if(nearShare>.001)d+=nearShare*(textureGrad(waves,largeDrift,largeDx,largeDy)-.5);
+  if(farShare>.001){
     OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(largeUv,1.42);
-    vec3 w=oceanAperiodicVarianceWeights(tri.weights);
-    vec2 dx=dFdx(largeUv),dy=dFdy(largeUv);
-    d=tile(largeDrift,tri.vertex0,dx,dy)*w.x+tile(largeDrift,tri.vertex1,dx,dy)*w.y+tile(largeDrift,tri.vertex2,dx,dy)*w.z;
-  }else d=texture2D(waves,largeDrift)-.5;`);
-  patch('if(breakTiling){', `if(breakTiling&&seaPixel<=${f(FAR_TILES)}){`);
+    vec3 w=oceanAperiodicVarianceWeights(tri.weights)*farShare;
+    d+=tile(largeDrift,tri.vertex0,largeDx,largeDy)*w.x+tile(largeDrift,tri.vertex1,largeDx,largeDy)*w.y+tile(largeDrift,tri.vertex2,largeDx,largeDy)*w.z;
+  }`);
+  patch('vec2 dx=dFdx(uv)*.74,dy=dFdy(uv)*.74;', 'vec2 dx=uvDx,dy=uvDy;');
+  patch('if(breakTiling){', `vec2 uvDx=dFdx(uv)*.74,uvDy=dFdy(uv)*.74;
+  if(breakTiling&&nearShare>.001){`);
+  patch(' mid+=.057*(c.ba+d.rg);', ` c=c*nearShare+farShare*(textureGrad(waves,uv,uvDx,uvDy)-.5);
+    mid+=nearShare*.057*(c.ba+d.rg);`);
   patch('float direct=castLight(vWorld,vec3(0.,1.,0.));', 'float direct=castLight(vWorld,vec3(0.,1.,0.))*isleSun(vWorld);');
   patch('cloudBeam(cloudUv+drift/8960.,flightLight.xyz)', 'dot(openAbove(cloudUv+drift/8960.,pixel),flightLight.xyz)');
   patch('1.-textureLod(seaLight,reflectedUv,0.).r', '1.-openAbove(reflectedUv,pixel).r');
