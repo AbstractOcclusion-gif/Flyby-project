@@ -29,11 +29,11 @@ const SCATTERS = [0.045, 0.105, 0.25],
   HAZE_TOP = 3500; // m
 // The base is torn. A flat one thins out evenly, and first where the view through it is shortest: from inside it opened
 // as a round hole straight below. lift: share of the layer that its highest gaps reach. fair: of that
-// where hardly any cloud is, since fair clouds have flat bases. full: cover, from which on it grows and is whole. edge: over which it fades. sizes:
-// m of the three noises, and the range of them that is used.
+// where hardly any cloud is, since fair clouds have flat bases. full: cover, from which on it grows and is whole. edge:
+// over which it fades. sizes: m of the three noises, and the range of them that is used.
 const BASE = {lift: 0.21, fair: 0.24, full: [0.2, 0.55], edge: 0.05, sizes: [1900, 530, 170], from: 0.36, to: 0.64};
-// Shares of the steps of a ray between which it begins to spread those left evenly over its way. Without this the edge of
-// one cloud took them all, and the cloud behind it was cut out round that edge.
+// Shares of the steps of a ray between which it begins to spread those left evenly over the empty air on its way. Without
+// this the edge of one cloud took them all, and the cloud behind it was cut out round that edge.
 const PACE = {from: 0.3, to: 0.75, most: 420}; // most: m, longest step it asks for
 // Sea fog lies on the water, with clear air over it. Nothing but the haze of the front draws it: the banks of fog.js follow
 // valleys. thickness: per metre at the water, for some 250 m of view. top: m, over which it thins out e times. near: the
@@ -189,10 +189,19 @@ function reachOut(source) {
     skyOpen=max(skyOpen,fromTop.y);`,
   );
   patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*tornBase(p,h,at*max(farPixel,.012))');
+  patch('float trans=1.,', 'float leap=0.,fineTo=0.,trans=1.,');
   patch(
     '  float skip=clamp(',
-    `  localStep=max(localStep,min(${f(PACE.most)},(min(end,${f(NEAR)})-t)/max(1.,flightSteps-float(i))*smoothstep(${f(PACE.from)},${f(PACE.to)},float(i)/flightSteps)));
+    `  // Leapt into a cloud: back to where a common step would have led, and in from there. Coarse steps inside would leave grain.
+  if(leap>0.&&mass>.0002){fineTo=t;t-=leap;leap=0.;continue;}
+  leap=0.;
   float skip=clamp(`,
+  );
+  patch(
+    '  float stepLen=min(end-t,skip*(.87+.26*jitter));',
+    `  float pace=min(${f(PACE.most)},(min(end,${f(NEAR)})-t)/max(1.,flightSteps-float(i))*smoothstep(${f(PACE.from)},${f(PACE.to)},float(i)/flightSteps));
+  if(mass<=.0002&&t>=fineTo&&pace>skip){leap=(pace-skip)*(.87+.26*jitter);skip=pace;}
+  float stepLen=min(end-t,skip*(.87+.26*jitter));`,
   );
   // A ray that misses the near layer may still meet the far one.
   patch(

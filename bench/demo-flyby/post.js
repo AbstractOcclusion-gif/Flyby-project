@@ -16,34 +16,6 @@ const spline = `vec4 smoothAt(sampler2D layer,vec2 size,vec2 cell,vec2 f){
    vec2 a=(cell-.5+w1/low)/size,b=(cell+1.5+w3/high)/size;
    return low.y*(low.x*textureLod(layer,a,0.)+high.x*textureLod(layer,vec2(b.x,a.y),0.))+
      high.y*(low.x*textureLod(layer,vec2(a.x,b.y),0.)+high.x*textureLod(layer,b,0.));
- }
- // The same curve along the outline of far land: only the small pixels on this pixel's side of it count, or the cloud behind
- // an island spreads over it and the clear air in front of it spreads around it. The sea's horizon stays out of it.
- const float FAR_SIDE=.2;                  // relative difference of distance from which two pixels lie on two sides
- const vec2 FAR_OUTLINE=vec2(12000.,18000.); // m, over which outlines stop being kept apart
- float sameSide(float here,float seen){
-   float low=min(here,seen);
-   return max(smoothstep(FAR_SIDE,FAR_SIDE*.5,abs(seen-here)/low),smoothstep(FAR_OUTLINE.x,FAR_OUTLINE.y,low));
- }
- vec4 farLayerAt(sampler2D layer,vec2 uv,vec2 size,vec2 cell,vec2 f,float here){
-   vec2 wide=1.5/size;
-   float open=min(min(sameSide(here,metresAt(uv+wide)),sameSide(here,metresAt(uv-wide))),
-     min(sameSide(here,metresAt(uv+vec2(wide.x,-wide.y))),sameSide(here,metresAt(uv+vec2(-wide.x,wide.y)))));
-   if(open>=1.)return smoothAt(layer,size,cell,f);
-   vec4 sum=vec4(0.);
-   float total=0.,clear=0.;
-   for(int k=0;k<16;k++){
-     vec2 corner=vec2(k&3,k>>2)-1.,away=abs(corner-f),centre=(clamp(cell+corner,vec2(0.),size-1.)+.5)/size;
-     vec2 inner=2./3.-away*away*(2.-away)*.5,outer=max(vec2(0.),2.-away);
-     vec2 share=mix(inner,outer*outer*outer/6.,step(1.,away));
-     float weight=share.x*share.y*sameSide(here,metresAt(centre))+LAYER_FLOOR*share.x*share.y;
-     vec4 cloud=textureLod(layer,centre,0.);
-     clear=max(clear,cloud.a);
-     sum+=cloud*weight;
-     total+=weight;
-   }
-   // Land that a cloud covers has no outline to keep.
-   return mix(smoothAt(layer,size,cell,f),sum/total,smoothstep(.25,.7,clear));
  }`;
 export function createFlightPost(renderer, filter = null) {
   const target = new T.WebGLRenderTarget(1, 1, {depthBuffer: false, type: T.HalfFloatType});
@@ -152,7 +124,7 @@ export function createFlightPost(renderer, filter = null) {
  vec4 layerAt(sampler2D layer,vec2 uv){
    vec2 size=vec2(textureSize(layer,0)),at=uv*size-.5,cell=floor(at),f=at-cell;
    float here=metresAt(uv),total=0.;
-   ${place.open ? 'if(here>LAYER_NEAR.y)return farLayerAt(layer,uv,size,cell,f,here);' : ''}
+   ${place.open ? 'if(here>LAYER_NEAR.y)return smoothAt(layer,size,cell,f);' : ''}
    vec4 sum=vec4(0.);
    for(int k=0;k<4;k++){
      vec2 corner=vec2(k&1,k>>1),centre=(clamp(cell+corner,vec2(0.),size-1.)+.5)/size;
