@@ -27,14 +27,13 @@ const AIR = {clear: 0.0000105, clearTop: 8000, haze: 0.000026, hazeTop: 1200, fr
 const SCATTERS = [0.045, 0.105, 0.25],
   LEVEL_AIR = 35,
   HAZE_TOP = 3500; // m
-// The base is torn. A flat one thins out evenly, and first where the view through it is shortest: from inside it opened
-// as a round hole straight below. lift: share of the layer that its highest gaps reach. fair: of that
-// where hardly any cloud is, since fair clouds have flat bases. full: cover, from which on it grows and is whole. edge:
-// over which it fades. sizes: m of the three noises, and the range of them that is used.
-const BASE = {lift: 0.21, fair: 0.24, full: [0.2, 0.55], edge: 0.05, sizes: [1900, 530, 170], from: 0.36, to: 0.64};
-// Shares of the steps of a ray between which it begins to spread those left evenly over the empty air on its way. Without
-// this the edge of one cloud took them all, and the cloud behind it was cut out round that edge.
-const PACE = {from: 0.3, to: 0.75, most: 420}; // most: m, longest step it asks for
+// The base is torn round the eye. A flat one thins out evenly, and first where the view through it is shortest: from inside
+// it opened as a round hole straight below. Further off it stays flat: tears there are finer than the steps of a ray, and
+// came and went from frame to frame. lift: share of the layer that the highest gaps reach. fair: of that where hardly
+// any cloud is, since fair clouds have flat bases. full: cover, from which on it grows and is whole. edge: over which the
+// base fades. sizes: m of the three noises, and the range of them that is used. within: m, over which the tears end.
+// look: m across which a sample is seen, for each metre away.
+const BASE = {lift: 0.21, fair: 0.24, full: [0.2, 0.55], edge: 0.062, sizes: [1900, 530, 170], from: 0.36, to: 0.64, within: [1200, 3000], look: 0.012};
 // Sea fog lies on the water, with clear air over it. Nothing but the haze of the front draws it: the banks of fog.js follow
 // valleys. thickness: per metre at the water, for some 250 m of view. top: m, over which it thins out e times. near: the
 // same thickness for the aircraft, by the host's fog convention.
@@ -81,13 +80,14 @@ float unevenTop(vec3 eye,vec3 dir){
   +.7*shown.y*(textureLod(eddy,vec3(p.y,900.,p.x)/${f(FOG_SWELL[1])},0.).w-.5);
  return veilTop*mix(1.,mix(.45,1.8,smoothstep(.2,.8,swell)),over);
 }
-float tornBase(vec3 p,float h,float blur){
- if(h>${f(BASE.lift + BASE.edge)})return 1.;
+float tornBase(vec3 p,float h,float at){
+ float near=1.-smoothstep(${f(BASE.within[0])},${f(BASE.within[1])},at);
+ if(near<=0.||h>${f(BASE.lift + BASE.edge)})return smoothstep(0.,${f(BASE.edge)},h);
  // Tears smaller than the look at them, m, would leave grain.
- vec2 fine=vec2(.32,.18)*(1.-smoothstep(vec2(.12),vec2(.35),blur/vec2(${f(BASE.sizes[1])},${f(BASE.sizes[2])})));
- float torn=.5+.5*(textureLod(eddy,p/${f(BASE.sizes[0])},0.).w-.5)+fine.x*(textureLod(eddy,p.zxy/${f(BASE.sizes[1])},0.).w-.5)
-  +fine.y*(textureLod(eddy,p/${f(BASE.sizes[2])},0.).w-.5);
- float lift=${f(BASE.lift)}*mix(${f(BASE.fair)},1.,smoothstep(${f(BASE.full[0])},${f(BASE.full[1])},amount))*smoothstep(${f(BASE.from)},${f(BASE.to)},torn);
+ vec3 fine=vec3(.5,.32,.18)*(1.-smoothstep(vec3(.12),vec3(.35),at*${f(BASE.look)}/vec3(${f(BASE.sizes[0])},${f(BASE.sizes[1])},${f(BASE.sizes[2])})));
+ float torn=.5+fine.x*(textureLod(eddy,p/${f(BASE.sizes[0])},0.).w-.5)+fine.y*(textureLod(eddy,p.zxy/${f(BASE.sizes[1])},0.).w-.5);
+ if(fine.z>0.)torn+=fine.z*(textureLod(eddy,p/${f(BASE.sizes[2])},0.).w-.5);
+ float lift=${f(BASE.lift)}*near*mix(${f(BASE.fair)},1.,smoothstep(${f(BASE.full[0])},${f(BASE.full[1])},amount))*smoothstep(${f(BASE.from)},${f(BASE.to)},torn);
  return smoothstep(lift,lift+${f(BASE.edge)},h);
 }
 // Where a ray meets a height above the round sea: y0+dy*t+bend*t*t=0. x>y: never.
@@ -144,7 +144,7 @@ const farMarch = `
    vec2 weatherCell=textureLod(tCloudWeather,(p.xz+uCloudOffset*.4)/uCloudMapScale,0.).rg;
    float d=c.r*1030.-720.-cutHere+(weatherCell.r-.5)*106.+(weatherCell.g-.4)*100.*smoothstep(.52,.9,h);
    float soft=${f(SOFTEN)}*lod;
-   float mass=smoothstep(-38.-soft,109.+soft,d)*tornBase(p,h,blur)*(1.-smoothstep(.95,1.,h));
+   float mass=smoothstep(-38.-soft,109.+soft,d)*smoothstep(0.,${f(BASE.edge)},h)*(1.-smoothstep(.95,1.,h));
    if(mass<.002)continue;
    float inward=${f(SUNK)}*soft;
    vec4 shadeRank=textureLod(shadeGrid,vec3(p.xz/span+.5,shown),max(0.,lod-1.))*1030.-720.-cutHere+inward;
@@ -188,21 +188,7 @@ function reachOut(source) {
     sunOpen=max(sunOpen,fromTop.x);
     skyOpen=max(skyOpen,fromTop.y);`,
   );
-  patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*tornBase(p,h,at*max(farPixel,.012))');
-  patch('float trans=1.,', 'float leap=0.,fineTo=0.,trans=1.,');
-  patch(
-    '  float skip=clamp(',
-    `  // Leapt into a cloud: back to where a common step would have led, and in from there. Coarse steps inside would leave grain.
-  if(leap>0.&&mass>.0002){fineTo=t;t-=leap;leap=0.;continue;}
-  leap=0.;
-  float skip=clamp(`,
-  );
-  patch(
-    '  float stepLen=min(end-t,skip*(.87+.26*jitter));',
-    `  float pace=min(${f(PACE.most)},(min(end,${f(NEAR)})-t)/max(1.,flightSteps-float(i))*smoothstep(${f(PACE.from)},${f(PACE.to)},float(i)/flightSteps));
-  if(mass<=.0002&&t>=fineTo&&pace>skip){leap=(pace-skip)*(.87+.26*jitter);skip=pace;}
-  float stepLen=min(end-t,skip*(.87+.26*jitter));`,
-  );
+  patch('smoothstep(-38.,109.,d)*smoothstep(0.,.062,h)', 'smoothstep(-38.,109.,d)*(d>-38.?tornBase(p,h,at):0.)');
   // A ray that misses the near layer may still meet the far one.
   patch(
     ' float visible=depth>=infinityDepth?range:min(range,length(ray));',
