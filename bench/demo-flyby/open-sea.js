@@ -4,6 +4,7 @@ import {createBuildings} from './buildings.js';
 import {patternGLSL} from './cloud-patterns.js';
 import {airGLSL, EARTH_RADIUS} from './open-sky.js';
 import {makeSeabed} from './seabed.js';
+import {isleShadeGLSL} from './isle.js';
 import {stormGLSL} from './storm-sea.js';
 
 const BED = -4000, // m, far under any wave
@@ -12,7 +13,9 @@ const BED = -4000, // m, far under any wave
 export const SEA_RADIUS = 1250000, // m
   SEA_LEVELS = 18;
 const ROUGH = [4, 60]; // m across a pixel, between which waves are too fine to see and only roughen the water
+const LINES = [9, 40]; // m across a pixel, between which the breaking fronts no longer stand out as lines
 const GLOW = 0.6; // of the water's green in a thin crest
+const FAR_TILES = 4; // m across a pixel
 const GLITTER = 1.15; // of the sun in unseen waves, beside that in the waves of the picture
 
 const f = (x) => (Number.isInteger(x) ? x + '.' : String(x));
@@ -25,24 +28,36 @@ vec4 shoreField(vec2 p){return vec4(${f(OFFSHORE)},0.,0.,0.);}
 // The foam of the breaking waves: solid on the crest, torn into lace behind it.
 float shoreFoam(vec4 bed,vec2 p,float range,float footprint,vec2 chop,float lace,sampler2D pattern){
  float cover=clamp(storm.foam+storm.lip,0.,1.);
- if(cover<.01)return 0.;
+ float deep=isleDepth(p),run=1.6+.5*isleSea;
+ if(cover<.01&&deep>3.*run)return 0.;
  // Two larger sizes of the same lace, so that it stays torn from far and high.
  vec2 turned=mat2(.77,.64,-.64,.77)*p;
  float grain=.34*lace+.4*texture2D(pattern,turned*vec2(.019,.027)+chop*.05).r+.26*texture2D(pattern,turned.yx*vec2(.0031,.0083)+chop*.02).r;
- return .92*smoothstep(.3,.85,cover*.62+(grain-.42)*1.7);
+ float foam=.92*smoothstep(.3,.85,cover*.62+(grain-.42)*2.3)*smoothstep(0.,.25,cover)*(1.-.6*smoothstep(${LINES.map(f).join(',')},footprint));
+ // The surf of the island: white at the rocks, and lines of it that run in.
+ if(deep<3.*run){
+  float lines=.5+.5*sin(6.*deep/run+.75*clock+7.*grain);
+  float wash=(1.-smoothstep(.15*run,.9*run,deep))*(.55+.6*grain);
+  wash=max(wash,(1.-smoothstep(run,3.*run,deep))*smoothstep(.55,.95,lines)*smoothstep(.3,.62,grain));
+  // From far the surf is thinner than a pixel.
+  foam=max(foam,min(.95,wash)*(1.-.85*smoothstep(12.,60.,footprint)));
+ }
+ return foam;
 }
 vec3 shallows(vec3 original,vec3 site,vec3 eye,vec3 normal,float pixel,float range,
               float shore,float fresnel,vec3 skyLight,float day,sampler2D pattern,out float bottomDepth){
  bottomDepth=-1.;
- return original;
+ float deep=max(0.,isleDepth(site.xz));
+ if(deep>50.)return original;
+ // Black sand and lava under clear water.
+ vec3 bottom=mix(vec3(.012,.23,.235),vec3(.105,.115,.085),exp(-deep/1.6));
+ return mix(original,bottom*(.22+.95*day),.88*exp(-deep/11.)*(1.-fresnel));
 }`;
-export const openWaterGLSL = `
-${stormGLSL}
-${noShore}
+// What the clouds let through, for the sea and the island.
+export const openAboveGLSL = `
 ${patternGLSL}
-${airGLSL}
 uniform highp sampler3D shadeGrid;
-uniform float cut,seaWind;
+uniform float cut;
 // What the clouds of a place let through, with the light from each of three ways: up, the day's sun, the evening's.
 // uv: of the clouds' tile, as scenery.js counts it. pixel: metres that this pixel sees.
 vec3 openAbove(vec2 uv,float pixel){
@@ -50,7 +65,14 @@ vec3 openAbove(vec2 uv,float pixel){
  vec3 rank=textureLod(shadeGrid,vec3(uv,0.),clamp(log2(pixel/80.),0.,4.)).rgb*1030.-720.-patternCut(cut,form,0.);
  float soft=min(90.,pixel*.2);
  return 1.-smoothstep(-40.-soft,66.+soft,rank);
-}
+}`;
+export const openWaterGLSL = `
+${stormGLSL}
+${noShore}
+${airGLSL}
+${isleShadeGLSL}
+${openAboveGLSL}
+uniform float seaWind;
 // The sun in the waves that are too fine to see: Universe's sea (demo-earth/weather/sea.js), after Cox and Munk, whose
 // slopes grow with the wind.
 float unseenGlitter(vec3 n,vec3 v,vec3 source){
@@ -72,6 +94,18 @@ export function openWater(source) {
     `float pixel=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));
   float openSky=openAbove(cloudUv,pixel).r;`,
   );
+  // Seen from far the largest waves of the picture are all that is left: they take the tiling that never repeats.
+  patch('vec4 d=texture2D(waves,largeUv-vec2(clock*12./flightTiles.w,0.))-.5;', `vec4 d;
+  float seaPixel=max(length(dFdx(p)),length(dFdy(p)));
+  vec2 largeDrift=largeUv-vec2(clock*12./flightTiles.w,0.);
+  if(seaPixel>${f(FAR_TILES)}){
+    OceanAperiodicTriangle tri=oceanAperiodicTriangleAt(largeUv,1.42);
+    vec3 w=oceanAperiodicVarianceWeights(tri.weights);
+    vec2 dx=dFdx(largeUv),dy=dFdy(largeUv);
+    d=tile(largeDrift,tri.vertex0,dx,dy)*w.x+tile(largeDrift,tri.vertex1,dx,dy)*w.y+tile(largeDrift,tri.vertex2,dx,dy)*w.z;
+  }else d=texture2D(waves,largeDrift)-.5;`);
+  patch('if(breakTiling){', `if(breakTiling&&seaPixel<=${f(FAR_TILES)}){`);
+  patch('float direct=castLight(vWorld,vec3(0.,1.,0.));', 'float direct=castLight(vWorld,vec3(0.,1.,0.))*isleSun(vWorld);');
   patch('cloudBeam(cloudUv+drift/8960.,flightLight.xyz)', 'dot(openAbove(cloudUv+drift/8960.,pixel),flightLight.xyz)');
   patch('1.-textureLod(seaLight,reflectedUv,0.).r', '1.-openAbove(reflectedUv,pixel).r');
   patch(
@@ -84,11 +118,12 @@ export function openWater(source) {
   );
   patch('foam=max(foam,shore);',`foam=max(foam,shore);
   // Light through the thin top of a wave about to break.
-  col=mix(col,vec3(.03,.27,.25)*(.3+.95*daylight),${f(GLOW)}*storm.lip*(1.-foam));`);
+  col=mix(col,vec3(.03,.27,.25)*(.3+.95*daylight),${f(GLOW)}*storm.lip*(1.-foam)*(1.-smoothstep(${LINES.map(f).join(',')},pixel)));`);
   return source;
 }
 const STORM_FADE = [45, 130]; // m, of the finest wave the mesh holds, between which the breaking ones sink into it
-const DROP = `dot(vWorld.xz-cameraPosition.xz,vWorld.xz-cameraPosition.xz)*${(0.5 / EARTH_RADIUS).toExponential(6)}`;
+export const dropGLSL = (p) => `dot(${p}.xz-cameraPosition.xz,${p}.xz-cameraPosition.xz)*${(0.5 / EARTH_RADIUS).toExponential(6)}`;
+const DROP = dropGLSL('vWorld');
 // The water falls away with the round Earth, and its vertical leans away from the eye.
 export function roundSea(material) {
   const patch = (stage, a, b) => {
@@ -115,13 +150,13 @@ export function roundSea(material) {
    vWorld.xz+=drawn*wave.crestThrow*uSurfWindDirXZ;
   }`);
   patch('fragmentShader', 'vec3 V = normalize(cameraPosition - vWorld);', `vec3 V = normalize(cameraPosition - vWorld + vec3(0.,${DROP},0.));`);
-  patch('fragmentShader', 'vec4 bed=shoreField(vWorld.xz);', `vec4 bed=shoreField(vWorld.xz);\n  storm=stormWave(vSource);\n  n=normalize(n/max(n.y,.2)-vec3(storm.slope.x,0.,storm.slope.y));\n  n=normalize(n+vec3((vWorld.x-cameraPosition.x),0.,(vWorld.z-cameraPosition.z))/${f(EARTH_RADIUS)});`);
+  patch('fragmentShader', 'vec4 bed=shoreField(vWorld.xz);', `if(isleDepth(vWorld.xz)<-5.)discard;\n  vec4 bed=shoreField(vWorld.xz);\n  storm=stormWave(vSource);\n  storm.slope*=1.-smoothstep(${LINES.map(f).join(',')},max(length(dFdx(vSource)),length(dFdy(vSource))));\n  n=normalize(n/max(n.y,.2)-vec3(storm.slope.x,0.,storm.slope.y));\n  n=normalize(n+vec3((vWorld.x-cameraPosition.x),0.,(vWorld.z-cameraPosition.z))/${f(EARTH_RADIUS)});`);
 }
 
-// What scenery.js asks of the land, where there is none.
-export async function createOpenSea(water, fog) {
+// What scenery.js asks of the land. island: createIsland's, if any.
+export async function createOpenSea(water, fog, island) {
   const shared = {surveyOnly: {value: false}, ...fog},
-    bed = () => BED;
+    bed = island?.heightAt ?? (() => BED);
   const {uniforms} = await makeSeabed();
   return {
     shared,
@@ -135,7 +170,11 @@ export async function createOpenSea(water, fog) {
     heightAt: bed,
     referenceHeight: bed,
     clearance: bed,
-    update() {},
-    dispose() {},
+    update(camera) {
+      island?.update(camera);
+    },
+    dispose() {
+      island?.dispose();
+    },
   };
 }

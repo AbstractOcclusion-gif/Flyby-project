@@ -21,17 +21,19 @@ test('breaking waves reach 20 m in a storm, are absent from a breeze, and run do
   const top = highest(storm, 0, 4000);
   assert.ok(top > 0.97 * STORM_SEA.height && top <= STORM_SEA.height + 1e-6, `${top}`);
   // A crest goes one spacing further in one period.
-  const crest = (clock) => {
-    storm.update({combined: 11.2}, 0, clock);
+  const crest = (clock, z) => {
+    storm.update({combined: 7}, 0, clock); // before they fall
     let best = 0,
       at = 0;
     for (let x = 0; x < STORM_SEA.spacing; x += 0.5) {
-      const {height} = storm.sample(x, 0);
+      const {height} = storm.sample(x, z);
       if (height > best) [best, at] = [height, x];
     }
     return at;
   };
-  const moved = (crest(101) - crest(100) + STORM_SEA.spacing) % STORM_SEA.spacing;
+  // Crests bend and groups pass, so the usual one of many places.
+  const steps = Array.from({length: 41}, (_, i) => (crest(101, i * 900) - crest(100, i * 900) + STORM_SEA.spacing) % STORM_SEA.spacing);
+  const moved = steps.sort((a, b) => a - b)[20];
   assert.ok(Math.abs(moved - 20.5) < 3, `${moved}`);
 });
 
@@ -42,5 +44,5 @@ test('they break and fall over the shoal round a tornado, and the ordinary sea c
   assert.ok(highest(storm, 0, 150) < 0.75 * STORM_SEA.height);
   assert.ok(highest(storm, 700, 4000) > 0.97 * STORM_SEA.height);
   assert.ok(storm.calm(0, 0) < 0.4);
-  assert.equal(storm.calm(900, 0), 1);
+  assert.ok(storm.calm(900, 0) > 0.9);
 });

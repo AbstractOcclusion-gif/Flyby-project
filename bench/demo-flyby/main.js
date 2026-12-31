@@ -1453,6 +1453,7 @@ async function start() {
     lab.begin();
     openSky?.update(w, animation, !running && !watching, camera, system.day.sunDir.y);
     highClouds?.update(w, animation, !running && !watching, volume.uniforms.cloudBeam.value);
+    openSky?.patterns.drift(wind);
     sights?.update(animation, camera.position, highClouds.lens * (1 - Math.min(1, storm + rain)), highClouds.trail * (1 - Math.min(1, storm + rain)));
     if (contrail) {
       const {cloudBeam, cloudTop} = volume.uniforms;

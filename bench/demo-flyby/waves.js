@@ -13,16 +13,16 @@ const CEILING = place.open ? 60 : 24;
 export function bindWaves(material, storm) {
   const windGain = 0.42;
   const tau = 2 * Math.PI;
-  const bands = makeBands();
+  const bands = makeBands(place.open);
   const waves = bands.map(() => new T.Vector4()),
     u = material.uniforms;
   if (u.shower) u.windAuto = {value: true};
   u.flightBands = {value: waves};
   const bandsGLSL = `
  ${u.shower ? gustGLSL + 'uniform bool windAuto; varying float windPulse;' : ''}
- uniform vec4 flightBands[16];
+ uniform vec4 flightBands[${bands.length}];
  void addWaves(inout WaveField f,vec2 xz,float limit) {
-   for(int i=0;i<16;++i){
+   for(int i=0;i<${bands.length};++i){
      vec4 wave=flightBands[i];
      float k=length(wave.xy);
      float len=6.2831853/k;

@@ -1,7 +1,8 @@
 // How the low clouds are laid out over an endless sea: scattered, in streets, in open or closed cells, or as one deck.
 // The map, the weights and the shader hooks are Universe's (demo-earth/weather/formations.js), on a flat chart in metres
 // instead of the globe. The near and the far clouds, their shadows and the air that shakes the aircraft all ask it.
-import {DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping, Vector4} from 'three';
+import {DataTexture, LinearFilter, LinearMipmapLinearFilter, MathUtils, RepeatWrapping, Vector4, Vector3} from 'three';
+import {ISLAND} from './isle.js';
 
 const SIDE = 256, // texels
   SPAN_KM = 120; // of the map, before it repeats
@@ -29,9 +30,13 @@ const BENDS = [
 ];
 
 // A vortex street, as islands like Madeira shed in the trade wind: eddies that turn the other way in turn, in two rows
-// along the wind, with a clear eye. shift: km, so that one lies ahead of the start at the edge of space.
+// along the wind, with a clear eye. shift: km along the wind. from: km behind the island, over which they grow.
 // Rows and spacing keep von Kármán's ratio, 0.28.
-export const STREET = {spacing: 74, rows: 20.7, radius: 17, twist: 3.3, arms: 0.95, wind: 3.1, eye: 0.2, clear: 1.6, shift: [35, 18]}; // km, radians, then shares
+export const STREET = {spacing: 74, rows: 20.7, radius: 17, twist: 3.3, arms: 0.95, wind: 3.1, eye: 0.2, clear: 1.6, shift: 35, from: [4, 46]};
+// Clouds gather over the island: how much, and km.
+// A vortex street starts at a peak that stands through its sheet, and parts round it.
+const GATHER = [0.4, 6.8],
+  PART = 2.4; // km, radians, then shares
 
 // Weights of: streets, cells (negative opens their centres), how much the height of the towers varies, a flattening of
 // all tops, and the share of the field that fills the gaps of a deck. With a cover, in percent of the sky, the pattern is
@@ -165,10 +170,12 @@ const bendGLSL = BENDS.map(
 export const patternGLSL = `
 uniform sampler2D patternMap;
 uniform float vortexStreet; // how far it shows
+uniform vec3 isleAt; // the island in the frame of the clouds, km, and 1 where there is one
 uniform vec4 pattern,patternFrame; // weights. Then the axis of the streets, the fill, and the highest top as a share of the layer
 // Where the air of a place came from, wound round the eddies, and what they add to its clouds.
 vec3 streetAt(vec2 km){
- vec2 axis=patternFrame.xy,side=vec2(-axis.y,axis.x),a=vec2(dot(km,axis)+${float(STREET.shift[0])},dot(km,side)+${float(STREET.shift[1])}),moved=vec2(0.);
+ vec2 axis=patternFrame.xy,side=vec2(-axis.y,axis.x),a=vec2(dot(km,axis)+${float(STREET.shift)},dot(km-isleAt.xy,side)),moved=vec2(0.);
+ float grown=vortexStreet*smoothstep(${STREET.from.map(float).join(',')},dot(km-isleAt.xy,axis));
  float more=0.;
  for(int i=0;i<2;i++){
   float spin=1.-2.*float(i),half_=.5*float(i);
@@ -177,13 +184,14 @@ vec3 streetAt(vec2 km){
   moved+=vec2(rel.x*cos(turn)-rel.y*sin(turn),rel.x*sin(turn)+rel.y*cos(turn))-rel;
   more+=${float(STREET.arms)}*exp(-.7*r*r)*cos(atan(rel.y,rel.x)-spin*${float(STREET.wind)}*log(r+.06))-${float(STREET.clear)}*exp(-r*r/${float(STREET.eye ** 2)});
  }
- return vec3(km+vortexStreet*(axis*moved.x+side*moved.y),vortexStreet*more);
+ return vec3(km+grown*(axis*moved.x+side*moved.y),grown*more);
 }
 vec2 patternAt(vec2 p,float lod){
  vec2 km=p*.001,q=km;
  float wound=0.;
  if(vortexStreet>.01){vec3 street=streetAt(km);q=street.xy;wound=street.z;}
- vec2 from=q;
+ vec2 from=q,toIsle=(km-isleAt.xy)/${float(GATHER[1])};
+ wound+=isleAt.z*(${float(GATHER[0])}-${float(PART)}*vortexStreet)*exp(-dot(toIsle,toIsle));
 ${bendGLSL}
  q=vec2(dot(q,patternFrame.xy),dot(q,vec2(-patternFrame.y,patternFrame.x)))/${SPAN_KM}.;
  vec3 t=textureLod(patternMap,q,lod).rgb;
@@ -197,9 +205,10 @@ float patternCut(float cut,vec2 form,float h){return cut-form.x+${CLOSING}.*smoo
 `;
 
 // streetAt of the shader, for the aircraft.
-export function streetAt(x, z, {x: ax, y: az}, share) {
-  const a = x * ax + z * az + STREET.shift[0],
-    b = z * ax - x * az + STREET.shift[1];
+export function streetAt(x, z, {x: ax, y: az}, share, isle) {
+  const a = x * ax + z * az + STREET.shift,
+    b = (z - isle.y) * ax - (x - isle.x) * az;
+  share *= MathUtils.smoothstep((x - isle.x) * ax + (z - isle.y) * az, ...STREET.from);
   let along = 0,
     over = 0,
     more = 0;
@@ -230,8 +239,9 @@ export function createPatterns() {
   const weights = new Vector4(),
     frame = new Vector4(1, 0, 0, 1);
   const now = [...PATTERNS.scattered.weights];
-  const vortexStreet = {value: 0};
-  const uniforms = {vortexStreet, patternMap: {value: map}, pattern: {value: weights}, patternFrame: {value: frame}};
+  const vortexStreet = {value: 0},
+    isle = new Vector3();
+  const uniforms = {vortexStreet, isleAt: {value: isle}, patternMap: {value: map}, pattern: {value: weights}, patternFrame: {value: frame}};
   const texel = (x, y, c) => data[4 * ((((y % SIDE) + SIDE) % SIDE) * SIDE + (((x % SIDE) + SIDE) % SIDE)) + c] / 255;
   function read(u, v, c) {
     const x = u * SIDE - 0.5,
@@ -262,6 +272,10 @@ export function createPatterns() {
       frame.x = Math.cos(a);
       frame.y = Math.sin(a);
     },
+    // offset: how far the clouds have drifted, m. The island stays where it is.
+    drift(offset) {
+      isle.set((ISLAND.x - offset.x) / 1000, (ISLAND.z - offset.y) / 1000, 1);
+    },
     // weather: share of each state now.
     update(weather, dt, instant) {
       const target = this.name === 'auto' ? wanted(weather) : PATTERNS[this.name].weights;
@@ -275,7 +289,7 @@ export function createPatterns() {
       const kx = x * 0.001,
         kz = z * 0.001;
       const share = vortexStreet.value > 0.01 ? vortexStreet.value : 0,
-        [fromX, fromZ, wound] = share ? streetAt(kx, kz, frame, share) : [kx, kz, 0];
+        [fromX, fromZ, wound] = share ? streetAt(kx, kz, frame, share, isle) : [kx, kz, 0];
       let a = fromX,
         b = fromZ;
       for (const [much, s, t, u, v] of BENDS) {
@@ -291,7 +305,8 @@ export function createPatterns() {
         CONTRAST * ((read(u, v, 0) - 0.5) * weights.x + (read(u, v, 1) - 0.5) * weights.y) +
         BANKS.contrast * bank * (1 - 0.6 * share) +
         frame.z +
-        wound;
+        wound +
+        isle.z * (GATHER[0] - PART * share) * Math.exp(-((kx - isle.x) ** 2 + (kz - isle.y) ** 2) / GATHER[1] ** 2);
       out.top = 1 + weights.z * (1 - MathUtils.clamp(read(u, v, 2) + BANKS.crowns * bank, 0, 1)) + weights.w;
       out.cut = cut - METRES_PER_RANK * shift + CLOSING * MathUtils.smoothstep(out.top * h, 0.9, 1.04);
       return out;

@@ -15,6 +15,7 @@ import {tileSizes} from './spectrum.js';
 import {bindWaves, RELIEF} from './waves.js';
 import {createStormSea} from './storm-sea.js';
 import {createStormSpray} from './storm-spray.js';
+import {createIsland} from './island.js';
 import * as T from 'three';
 import {createOceanSurface, OCEAN_PRESETS} from '../../src/water/ocean-surface.js';
 import {skyFromWeather} from '../../src/water/sky-binding.js';
@@ -280,7 +281,9 @@ export async function createScenery(
  }`,
     ) + (place.open ? openWater(surface(volume.uniforms.shower)) : surface(volume.uniforms.shower));
   if (place.open) roundSea(material);
-  const terrain = await (place.open ? createOpenSea(material.uniforms, fog.uniforms) : makeTerrain(
+  const island = place.relief ? await createIsland(scene, material.uniforms, place.relief) : null;
+  if (island) storm.land = island.heightAt;
+  const terrain = await (place.open ? createOpenSea(material.uniforms, fog.uniforms, island) : makeTerrain(
     scene,
     material.uniforms,
     fog.uniforms,

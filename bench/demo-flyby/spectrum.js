@@ -8,7 +8,8 @@ import {
 
 // Integrate the energy in log-spaced frequency bins. Keep phases fixed when
 // wind changes so wave heights can be interpolated without sliding the crests.
-export function makeBands() {
+// open: a sea with no shore near. Its swell comes from many sides, as in a storm, so that crests are short and no two alike.
+export function makeBands(open = false) {
   const hash = (i) => {
     const f = Math.sin(i * 12.9898) * 43758.5453;
     return f - Math.floor(f);
@@ -46,7 +47,7 @@ export function makeBands() {
   }
   return [
     ...band('wind', 10, 2.8, 82, 21, 61, 2.6, 0.89, 1, 0),
-    ...band('swell', 6, 54, 222, 91, 149, 3, 0.44, 101, 0.36),
+    ...(open ? band('swell', 14, 48, 240, 91, 149, 3, 0.85, 211, 0.1) : band('swell', 6, 54, 222, 91, 149, 3, 0.44, 101, 0.36)),
   ];
 }
 // The same irrational spacing as WebGPUWater's FFT cascades.

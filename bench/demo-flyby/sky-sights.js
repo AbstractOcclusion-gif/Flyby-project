@@ -4,21 +4,23 @@
 import {MathUtils, Vector2, Vector4} from 'three';
 import {seededRandom} from '../../src/core/hash.js';
 import {CLOUD_SOURCES} from './cloud-light.js';
+import {ISLAND} from './isle.js';
 
-// Lee waves: trapped ones are 5 to 35 km long and stand still in a strong wind, their clouds based at 2 to 5 km.
+// Lee waves of the island: trapped ones are 5 to 35 km long and stand still in a strong wind, their clouds based at 2 to 5 km.
 export const LENS = {
   most: 10,
-  wave: 13000, // m between crests, along the wind
-  across: 21000, // m between the places for a stack on one crest
-  share: 0.8, // of those places taken
-  base: [2900, 4700], // m
+  wave: 12500, // m between crests, down the wind from the summit
+  crests: 7, // behind it
+  across: 7600, // m between the stacks of one crest
+  share: 0.62, // of those to its sides taken
+  base: [2700, 4300], // m
+  cap: 260, // m over the summit, the base of the one that sits on it
   length: [1500, 2900], // half a lens along the wind, m
   width: [1.25, 2.1], // of that, across it
   plates: [2, 5],
   plate: [210, 330], // m from one plate to the next
-  seen: [38000, 52000], // m away, where they fade
+  seen: [60000, 85000], // m away, where they fade
   wind: 22, // m/s, of the air that streams through
-  seed: 3358, // one that puts a stack ahead of the starts under and above the clouds
 };
 // Airliners at cruise. Their trails sink with the wake for the first minutes, then widen by 18 to 140 m a minute.
 export const TRAIL = {
@@ -184,26 +186,22 @@ function attach(volume, uniforms) {
   );
 }
 
-// The stacks near a point, nearest first. Each stands at its place on a grid of wave crests for good.
+// The stacks near a point, nearest first. Each stands at its place for good. way: the wind, a unit vector.
 export function lensesNear(x, z, way, out) {
-  const side = [-way[1], way[0]],
-    along = x * way[0] + z * way[1],
-    over = x * side[0] + z * side[1],
-    reach = LENS.seen[1];
   out.length = 0;
-  for (let i = Math.floor((along - reach) / LENS.wave); i <= Math.ceil((along + reach) / LENS.wave); i++)
-    for (let j = Math.floor((over - reach) / LENS.across); j <= Math.ceil((over + reach) / LENS.across); j++) {
-      const random = seededRandom(Math.imul(i, 73856093) + Math.imul(j, 19349663) + LENS.seed);
+  for (let crest = 0; crest < LENS.crests; crest++)
+    for (let j = crest ? -1 : 0; j <= (crest ? 1 : 0); j++) {
+      const random = seededRandom(crest * 31 + j * 7 + 5);
       random();
-      if (random() > LENS.share) continue;
+      if (j && random() > LENS.share) continue;
       const pick = ([a, b]) => a + (b - a) * random();
-      const a = (i + 0.16 * (random() - 0.5)) * LENS.wave,
-        b = (j + 0.5 * (i % 2) + 0.7 * (random() - 0.5)) * LENS.across,
+      const a = (crest + (crest && 0.14 * (random() - 0.5))) * LENS.wave,
+        b = crest && (j + 0.5 * (random() - 0.5)) * LENS.across,
         length = pick(LENS.length);
       const lens = {
-        x: a * way[0] + b * side[0],
-        z: a * way[1] + b * side[1],
-        base: pick(LENS.base),
+        x: ISLAND.x + ISLAND.summit.x + a * way[0] - b * way[1],
+        z: ISLAND.z + ISLAND.summit.z + a * way[1] + b * way[0],
+        base: crest ? pick(LENS.base) : ISLAND.summit.y + LENS.cap,
         length,
         width: length * pick(LENS.width),
         rise: pick(LENS.plate),
@@ -211,7 +209,7 @@ export function lensesNear(x, z, way, out) {
         seed: 0.01 + 0.98 * random(),
       };
       lens.away = Math.hypot(lens.x - x, lens.z - z);
-      if (lens.away < reach) out.push(lens);
+      if (lens.away < LENS.seen[1]) out.push(lens);
     }
   return out.sort((p, q) => p.away - q.away);
 }
