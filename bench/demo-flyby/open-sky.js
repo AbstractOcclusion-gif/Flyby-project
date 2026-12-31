@@ -27,6 +27,7 @@ const AIR = {clear: 0.0000105, clearTop: 8000, haze: 0.000026, hazeTop: 1200, fr
 const SCATTERS = [0.045, 0.105, 0.25],
   LEVEL_AIR = 35,
   HAZE_TOP = 3500; // m
+const TOP_LIGHT = [150, 260]; // m into a cloud from the height where all tops end, that dim the sun and the sky e times
 const STARS = [16000, 42000]; // m of height, between which they come out by day
 
 const f = (x) => {
@@ -48,6 +49,12 @@ float airVeil(float a,float b,float metres){
 const farGLSL = `
 uniform float farSteps,farReach,farPixel; // farPixel: metres across a pixel, for each metre away
 ${airGLSL}
+// The map of the light knows towers, not the height at which a pattern ends them all: without this a full deck lies in
+// the shade of clouds that are not there. Sun and sky that reach a sample from that height.
+vec2 openTop(float h,float top){
+ float under=max(0.,1./top-h)*uCloudThickness;
+ return exp(-under/vec2(${f(TOP_LIGHT[0])}*max(.2,sunDirection.y),${f(TOP_LIGHT[1])}));
+}
 // Where a ray meets a height above the round sea: y0+dy*t+bend*t*t=0. x>y: never.
 vec2 crossings(float bend,float dy,float y0){
  float d=dy*dy-4.*bend*y0;
@@ -108,6 +115,9 @@ const farMarch = `
    vec4 shadeRank=textureLod(shadeGrid,vec3(p.xz/span+.5,shown),max(0.,lod-1.))*1030.-720.-cutHere+inward;
    float sunOpen=1.-smoothstep(-52.-soft,95.+soft,dot(shadeRank.rgb,flightLight.xyz));
    float skyOpen=1.-smoothstep(-108.,120.,shadeRank.r);
+   vec2 fromTop=openTop(h,topHere);
+   sunOpen=max(sunOpen,fromTop.x);
+   skyOpen=max(skyOpen,fromTop.y);
    float altered=smoothstep(8.,118.,abs(cutHere));
    float face=1.-smoothstep(-18.,143.,d+inward);
    float direct=mix(dot(c.gba,flightLight.xyz),mix(mix(.046,.22,face),.99,sunOpen)*(.67+.33*face),altered);
@@ -136,6 +146,13 @@ function reachOut(source) {
   // No finer than a pixel can show, and never so fine that the cells of the field stand out.
   patch('(p.y-uCloudBottom)/uCloudThickness)),0.)', '(p.y-uCloudBottom)/uCloudThickness)),fieldLod)');
   patch('  float at=t;\n', `  float at=t;\n  fieldLod=max(${f(SMOOTHNESS)},log2(1.5*at*farPixel/${f(FIELD_CELL)}));\n`);
+  patch(
+    'float skyOpen=1.-smoothstep(-108.,120.,occlusion.r);',
+    `float skyOpen=1.-smoothstep(-108.,120.,occlusion.r);
+    vec2 fromTop=openTop(h,topHere);
+    sunOpen=max(sunOpen,fromTop.x);
+    skyOpen=max(skyOpen,fromTop.y);`,
+  );
   // A ray that misses the near layer may still meet the far one.
   patch(
     ' float visible=depth>=infinityDepth?range:min(range,length(ray));',

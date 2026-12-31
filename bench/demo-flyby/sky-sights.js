@@ -15,10 +15,11 @@ export const LENS = {
   share: 0.62, // of those to its sides taken
   base: [2700, 4300], // m
   cap: 260, // m over the summit, the base of the one that sits on it
-  length: [1500, 2900], // half a lens along the wind, m
+  length: [2300, 3900], // half a lens along the wind, m
+  crown: [5200, 1.35, 470, 4], // of the one over the summit: that, its width, m between its plates, their number
   width: [1.25, 2.1], // of that, across it
   plates: [2, 5],
-  plate: [210, 330], // m from one plate to the next
+  plate: [260, 400], // m from one plate to the next
   seen: [60000, 85000], // m away, where they fade
   wind: 22, // m/s, of the air that streams through
 };
@@ -101,8 +102,8 @@ vec4 skySights(vec3 eye,vec3 dir,float limit,out float at){
    if(alpha<.003)continue;
    float level=clamp(.5+.62*p.y/r.y,0.,1.),up=(n+level)/count;
    float toSun=max(0.,throughEgg(p,sun,r).y),above=(count-1.-n)*smoothstep(.05,.45,sun.y);
-   float open=exp(-toSun*.0052-above*.75);
-   vec3 shade=cloudSky(cloudAir,mix(.02,1.,level*level*(.45+.55*up)),mix(0.,1.,up*level),cloudShare);
+   float open=exp(-toSun*.0019-above*.3); // thin sheets of fine droplets: the sun comes through them
+   vec3 shade=cloudSky(cloudAir,mix(.42,1.,level*(.5+.5*up)),mix(.35,1.,up*level),cloudShare);
    shade+=cloudSun*cloudScatter(open,.6,mix(.35,1.,level),forward,lobes,cloudShare)*mix(vec3(1.),cloudWarmth(level),cloudShare);
    // Fine layers, as in a pile of sheets, that bend with the lens.
    float sheet=p.y+rise*.35*dot(p.xz/r.xz,p.xz/r.xz)+30.*grain;
@@ -202,10 +203,10 @@ export function lensesNear(x, z, way, out) {
         x: ISLAND.x + ISLAND.summit.x + a * way[0] - b * way[1],
         z: ISLAND.z + ISLAND.summit.z + a * way[1] + b * way[0],
         base: crest ? pick(LENS.base) : ISLAND.summit.y + LENS.cap,
-        length,
-        width: length * pick(LENS.width),
-        rise: pick(LENS.plate),
-        plates: Math.floor(pick([LENS.plates[0], LENS.plates[1] + 0.999])),
+        length: crest ? length : LENS.crown[0],
+        width: crest ? length * pick(LENS.width) : LENS.crown[0] * LENS.crown[1],
+        rise: crest ? pick(LENS.plate) : LENS.crown[2],
+        plates: crest ? Math.floor(pick([LENS.plates[0], LENS.plates[1] + 0.999])) : LENS.crown[3],
         seed: 0.01 + 0.98 * random(),
       };
       lens.away = Math.hypot(lens.x - x, lens.z - z);

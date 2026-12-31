@@ -159,7 +159,7 @@ export async function createHighClouds(volume, windHeading, signal) {
       const wanted = [0, 0],
         glide = (from, to) => (instant ? to : MathUtils.damp(from, to, RESPONSE, dt));
       const pick = HIGH[this.name];
-      this.lens = glide(this.lens, pick?.lens ?? 0);
+      this.lens = glide(this.lens, pick ? (pick.lens ?? 0) : (weather.clear ?? 0)); // a clear sky brings the clouds of the island
       this.trail = glide(this.trail, pick ? (pick.trail ?? 0) : Object.entries(TRAILS_IN).reduce((sum, [state, share]) => sum + share * (weather[state] ?? 0), 0));
       if (this.name === 'auto')
         for (const [state, share] of Object.entries(weather))

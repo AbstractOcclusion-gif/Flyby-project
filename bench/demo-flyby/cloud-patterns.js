@@ -36,7 +36,7 @@ export const STREET = {spacing: 74, rows: 20.7, radius: 17, twist: 3.3, arms: 0.
 // Clouds gather over the island: how much, and km.
 // A vortex street starts at a peak that stands through its sheet, and parts round it.
 const GATHER = [0.4, 6.8],
-  PART = 2.4; // km, radians, then shares
+  PART = 1.7; // km, radians, then shares
 
 // Weights of: streets, cells (negative opens their centres), how much the height of the towers varies, a flattening of
 // all tops, and the share of the field that fills the gaps of a deck. With a cover, in percent of the sky, the pattern is
@@ -49,7 +49,7 @@ export const PATTERNS = Object.freeze({
   open: {label: 'Open cells', weights: [0, -1, 0.6, 0, 0], cover: 42},
   closed: {label: 'Closed cells', weights: [0, 1, 0.3, 0.8, 0], cover: 72},
   sea: {label: 'Sea of clouds', weights: [0, 0.35, 0.5, 3.6, 0.46], cover: 100},
-  vortices: {label: 'Vortex street', weights: [0, 0.4, 0.3, 1.6, 0], cover: 64, street: 1},
+  vortices: {label: 'Vortex street', weights: [0, 0.4, 0.3, 2.2, 0.12], cover: 68, street: 1},
 });
 // The pattern each weather brings.
 const BY_WEATHER = {
