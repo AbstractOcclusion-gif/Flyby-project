@@ -224,7 +224,7 @@ export async function createTornado(scene, renderer, volume) {
       // It stands on the water, in the low between two waves rather than on their tops.
       Object.assign(under, {x, z});
       level = MathUtils.damp(level, Math.min(0, water(under, camera.position)) - SUNK, 2, dt);
-      Object.assign(storm.setTime(clock), {x, y: level, z, wind, radius, dust, sway: SHAPE.sway * radius});
+      Object.assign(storm.setTime(clock), {x, y: level, z, wind: age > 0 ? wind : 0, radius, dust, sway: SHAPE.sway * radius});
       frontAir(veil, volume.uniforms);
       sky.sun = sun;
       const bolt = stormHit.value;
