@@ -19,6 +19,7 @@ const WINDOWS = [
   {size: 132, cell: 1.5},
 ];
 const BLADE = {height: 0.5, width: 0.009}; // m, tallest and half as wide
+const CLUMPING = 0.45; // 0 to 1: how far the blades gather into clumps
 const CEILING = 70; // m over the ground from which no blade is seen
 const FULL_LEVEL = 6, // picture quality at which every blade stands
   LEAST = 0.45; // share of them at the lowest quality
@@ -198,6 +199,8 @@ export function createLivingGrass({scene, world, buildings, roadAt, field, share
     colour: pigment,
     uniforms: {bayPhoto: photo},
     ceiling: CEILING,
+    clumping: CLUMPING,
+    translucency: 0, // the scene's own light shades the blades (frame)
   });
   let uniforms, tools;
   for (const mesh of turf.rings) {
