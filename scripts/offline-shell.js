@@ -26,4 +26,5 @@ for (const card of document.querySelectorAll('[data-place]'))
     event.preventDefault();
     flybyOpen(card.dataset.place);
   };
+document.body.classList.remove('loading');
 if (pages.length === 1) flybyOpen(pages[0].id);

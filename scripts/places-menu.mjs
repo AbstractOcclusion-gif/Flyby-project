@@ -19,6 +19,8 @@ function card(id) {
 export const menuPage = (ids, offline = '') =>
   readFileSync('scripts/places-menu.html', 'utf8')
     .replace('<!-- cards -->', () => ids.map(card).join('\n'))
+    // A card of the offline file is a link to nowhere until the shell at its end runs (offline-shell.js).
+    .replace('<body>', () => (offline ? '<body class="loading">' : '<body>'))
     .replace('<!-- offline -->', () => offline);
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) writeFileSync('dist/index.html', menuPage(IDS));
