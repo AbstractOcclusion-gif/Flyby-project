@@ -166,11 +166,22 @@ export function createSeaVisibility(clipmap, storm, ceiling) {
 }
 
 // The water falls away with the round Earth, and its vertical leans away from the eye.
-export function roundSea(material) {
+export function roundSea(material, windCount) {
   const patch = (stage, a, b) => {
     if (!material[stage].includes(a)) throw Error('Missing round sea hook: ' + a);
     material[stage] = material[stage].replace(a, b);
   };
+  // makeBands orders each family longest first. Restart at swell even if
+  // the first wind wave was already too short for this vertex.
+  const count = material.uniforms.flightBands.value.length;
+  patch('vertexShader', 'void addWaves(inout WaveField f,vec2 xz,float limit) {',
+    'void addWaves(inout WaveField f,vec2 xz,float limit,int first,int end) {');
+  patch('vertexShader', `for(int i=0;i<${count};++i){`, 'for(int i=first;i<end;++i){');
+  patch('vertexShader', 'if(len<=limit*.7)continue;', 'if(len<=limit*.7)break;');
+  patch('vertexShader', 'addWaves(field,vSource,limit);', `{
+    addWaves(field,vSource,limit,0,${windCount});
+    addWaves(field,vSource,limit,${windCount},${count});
+  }`);
   const place = 'vClip = gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);';
   const last = material.vertexShader.lastIndexOf(place);
   if (last < 0) throw Error('Missing round sea hook');

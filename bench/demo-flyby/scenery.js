@@ -280,7 +280,7 @@ export async function createScenery(
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + (place.open ? openWater(surface(volume.uniforms.shower)) : surface(volume.uniforms.shower));
-  if (place.open) roundSea(material);
+  if (place.open) roundSea(material, field.windCount);
   const island = place.relief ? await createIsland(scene, material.uniforms, place.relief) : null;
   if (island) storm.land = island.heightAt;
   const terrain = await (place.open ? createOpenSea(material.uniforms, fog.uniforms, island) : makeTerrain(
