@@ -1465,6 +1465,7 @@ async function start() {
       contrail.update(animation, pos, active.vel, rig.visible && !!(aircraft.jet || aircraft.cessna), contrailLight);
     }
     tornado?.update(animation, storm > 0.5 && $('twister').checked, camera, system.day.lightDir, focus, active.vel, yaw, weather.windHeading, scenery.height);
+    scenery.updateSeaVisibility?.(camera);
     const image = rays.draw(
       scene,
       camera,

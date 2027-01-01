@@ -6,7 +6,7 @@ import {makeBands, waveGain} from './spectrum.js';
 // Waves shorter than this share of their distance are left out: the mesh is too coarse there. The open sea has a finer one.
 export const RELIEF = place.open ? 0.123 : 0.172;
 // m. No wave reaches higher.
-const CEILING = place.open ? 60 : 24;
+export const CEILING = place.open ? 60 : 24;
 // Share the Gerstner band constants with surface contact. Precompute wave
 // direction, frequency and phase once per frame instead of at every vertex.
 // storm: createStormSea, where breaking waves run in open water.

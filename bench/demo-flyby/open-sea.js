@@ -1,5 +1,6 @@
 // Collioure's ocean with no shore: no survey is loaded, nothing is drawn but the water, and it goes on round the Earth
 // to the horizon. The waves, the foam and the link to the wind stay those of scenery.js.
+import {Box3, Frustum, Matrix4} from 'three';
 import {createBuildings} from './buildings.js';
 import {patternGLSL} from './cloud-patterns.js';
 import {airGLSL, EARTH_RADIUS} from './open-sky.js';
@@ -135,6 +136,35 @@ export function openWater(source) {
 const STORM_FADE = [45, 130]; // m, of the finest wave the mesh holds, between which the breaking ones sink into it
 export const dropGLSL = (p) => `dot(${p}.xz-cameraPosition.xz,${p}.xz-cameraPosition.xz)*${(0.5 / EARTH_RADIUS).toExponential(6)}`;
 const DROP = dropGLSL('vWorld');
+
+// Keep every level snapped for its neighbour's cutout. Only skip the draw
+// when even the displaced, curved sea lies entirely outside the flight view.
+export function createSeaVisibility(clipmap, storm, ceiling) {
+  const bounds = new Box3(), view = new Frustum(), projection = new Matrix4();
+  return (camera) => {
+    // Breakers and waterspouts add displacement beyond ordinary waves.
+    const drawAll = storm.uSurfActive.value || storm.waterspout.value.w > 0;
+    if (!drawAll) {
+      camera.updateMatrixWorld();
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
+    for (const {mesh, cellSize} of clipmap.levels) {
+      if (drawAll) {
+        mesh.visible = true;
+        continue;
+      }
+      const {x, z} = mesh.position;
+      const half = cellSize * clipmap.gridResolution / 2 + ceiling;
+      const dx = Math.abs(x - camera.position.x) + half;
+      const dz = Math.abs(z - camera.position.z) + half;
+      const drop = (dx * dx + dz * dz) / (2 * EARTH_RADIUS);
+      bounds.min.set(x - half, -ceiling - drop, z - half);
+      bounds.max.set(x + half, ceiling, z + half);
+      mesh.visible = view.intersectsBox(bounds);
+    }
+  };
+}
+
 // The water falls away with the round Earth, and its vertical leans away from the eye.
 export function roundSea(material) {
   const patch = (stage, a, b) => {
