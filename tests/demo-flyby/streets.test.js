@@ -120,3 +120,13 @@ test('default Universe dome separates points, guide and Milky Way controls and c
   field.dispose();
   assert.equal(scene.children.length, 0);
 });
+
+test('Collioure names its starts in place.js, and the page holds no start of its own', async () => {
+  const {place} = await import('../../bench/demo-flyby/place.js');
+  for (const id of Object.keys(place.routes)) assert.ok(place.labels[id], id);
+  for (const id of place.zoneViews) assert.ok(place.routes[id], id);
+  for (const start of [...Object.values(place.walks), ...Object.values(place.drives)]) assert.ok(start.label);
+  const html = readFileSync(new URL('../../bench/demo-flyby/index.html', import.meta.url), 'utf8');
+  for (const list of ['zoneViews', 'regionStarts', 'tourStops', 'walkStops'])
+    assert.match(html, new RegExp(`id="${list}"></div>`));
+});

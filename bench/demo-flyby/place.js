@@ -31,8 +31,7 @@ export const place = {
   // the flow of the wide ones. It can name a private `site` (site.js).
   reliefRows: 667, // cells of 1.5 m from the origin to the north edge of the fine relief
   // Flight starts: x, altitude, z in m, heading in rad, then the camera's lift.
-  // The keys are the ids of the buttons in index.html. Another place gives
-  // `labels` for its own keys, and a `label` to each walk, and its `drives`: starts on roads.
+  // place-menus.js makes a button for each, with the id of its key and the text of its label.
   routes: {
     basin: [-3010, 365, 1800, -2.56, 0.285],
     valleys: [-2600, 420, 3560, -0.095, 0.44],
@@ -45,15 +44,39 @@ export const place = {
     woods: [-1380, 141, 424, -0.18, 0.38],
     surf: [-344, 49, -250, 1.2, 0.38],
   },
+  labels: {
+    dawn: 'Dawn pass',
+    bay: 'Collioure',
+    cape: 'Cap Béar',
+    ridge: 'Albères',
+    town: 'Old town',
+    woods: 'Treetops',
+    surf: 'Surf',
+    basin: 'Basin',
+    valleys: 'Valley view',
+    overlook: 'Sea inlet',
+  },
+  zoneViews: ['basin', 'valleys', 'overlook'], // the starts that show a zone of mist, offered in the Fog tab
   intro: 'basin', // the start shown behind the menu
   restart: 'bay', // where a flight resumes after a contact
   // Where a walk can start, each on a mapped road and clear of buildings: the
   // drive's own starts, a hill road above the town, and a street of gardens (x, z in m, heading in rad).
   walks: {
-    harbour: starts.bay,
-    houses: starts.lane,
-    coast: starts.coast,
-    hill: {x: -1362, z: 382, heading: Math.PI / 2},
-    gardens: {x: 1275, z: 1289, heading: 2.29}, // rue du Gouverneur Général Lépine
+    harbour: {...starts.bay, label: 'Harbour'},
+    houses: {...starts.lane, label: 'Houses'},
+    coast: {...starts.coast, label: 'Coast'},
+    hill: {x: -1362, z: 382, heading: Math.PI / 2, label: 'Hill road'},
+    gardens: {x: 1275, z: 1289, heading: 2.29, label: 'Garden street'}, // rue du Gouverneur Général Lépine
+  },
+  // Where a drive can start. Here only their names: vermeille.js places them along the coast road.
+  // Inland each is a point on a road, like a walk.
+  drives: {
+    departure: {label: 'Collioure'},
+    port: {label: 'Port-Vendres'},
+    ridge: {label: 'Corniche'},
+    quay: {label: 'Quai'},
+    paulilles: {label: 'Paulilles'},
+    banyuls: {label: 'Banyuls'},
+    return: {label: 'Return'},
   },
 };

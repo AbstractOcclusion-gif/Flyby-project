@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>Flyby 17 · Collioure D05</title>
+    <title>Flyby 17</title>
   </head>
   <body>
     <svg style="position: absolute; width: 0; height: 0">
@@ -101,10 +101,7 @@
           <p>Terrain zones · Tap to isolate or combine</p>
           <div class="grid" id="zoneKeys"></div>
         </div>
-        <div data-coast class="grid" id="zoneViews">
-          <button id="basin">Basin</button><button id="valleys">Valley view</button
-          ><button id="overlook">Sea inlet</button>
-        </div>
+        <div data-coast class="grid" id="zoneViews"></div>
         <div class="grid" id="fogPresets"></div>
         <label>Smooth scenery edges · C / D / E<input id="softEdges" type="checkbox" /></label>
         <details id="fogEdit">
@@ -143,7 +140,7 @@
         </div>
         <label>Universe sky<input type="checkbox" id="universeSky" checked /></label>
         <div id="skyControls" hidden>
-          <label>Collioure<input type="date" id="skyDate" value="2026-12-28" min="1900-01-01" max="2100-12-31"/></label>
+          <label><input type="date" id="skyDate" value="2026-12-28" min="1900-01-01" max="2100-12-31"/></label>
           <label>Milky Way<input type="checkbox" id="galaxy" checked /></label>
           <label>Constellation lines<input type="checkbox" id="figureLines" /></label>
           <label>Highlight<select id="figure"><option value="all">All figures</option></select></label>
@@ -280,7 +277,7 @@
       <h3>D05 · Living Vehicle</h3>
       <div id="roadMenu">
         <div class="grid landscape">
-          <button id="driveStart">Drive Collioure</button><button id="walkStart">Walk Collioure</button><button data-coast id="surveyStop">Canal survey</button>
+          <button id="driveStart">Drive</button><button id="walkStart">Walk</button><button data-coast id="surveyStop">Canal survey</button>
         </div>
         <label data-coast id="livingSelect">Living Vehicle · off for D04<input type="checkbox" id="livingCar" checked /></label>
         <div id="driveSetup">
@@ -294,13 +291,8 @@
         </div>
         <label data-coast id="tripChoice">Côte Vermeille · off for D02<input type="checkbox" id="tour" checked /></label>
         <label data-coast id="roadChoice">Living Roads · off for D01.1<input type="checkbox" id="livingRoad" checked /></label>
-        <div class="grid" id="tourStops">
-          <button id="start-departure">Collioure</button><button id="start-port">Port-Vendres</button><button id="start-ridge">Corniche</button>
-          <button id="start-quay">Quai</button><button id="start-paulilles">Paulilles</button><button id="start-banyuls">Banyuls</button><button id="start-return">Return</button>
-        </div>
-        <div class="grid" id="walkStops">
-          <button id="walk-harbour">Harbour</button><button id="walk-houses">Houses</button><button id="walk-coast">Coast</button><button id="walk-hill">Hill road</button><button id="walk-gardens">Garden street</button>
-        </div>
+        <div class="grid" id="tourStops"></div>
+        <div class="grid" id="walkStops"></div>
         <div data-coast class="grid" id="roadStops">
           <button id="start-coast">Coast</button><button id="start-junction">Junction</button><button id="start-lane">Houses</button><button id="start-bay">Harbour</button><button id="start-bridge">Bridge</button>
         </div>
@@ -503,12 +495,8 @@
           <label>Volumetric fireball<input type="checkbox" id="fireVolume" checked /></label>
         </div>
       </div>
-      <h3 id="regionTitle">Côte Vermeille</h3>
-      <div class="grid" id="regionStarts">
-        <button id="dawn">Dawn pass</button><button id="bay">Collioure</button><button id="cape">Cap Béar</button
-        ><button id="ridge">Albères</button> <button id="town">Old town</button><button id="woods">Treetops</button
-        ><button id="surf">Surf</button>
-      </div>
+      <h3 id="regionTitle"></h3>
+      <div class="grid" id="regionStarts"></div>
       <p>Choose a starting point. Climb after the low passes. The radar shows land in green.</p>
       <h3>Flight settings</h3>
       <div class="grid" id="quality"><button>Eco</button><button>Auto</button><button>Fine</button></div>
@@ -537,7 +525,7 @@
       </p>
       <details>
         <summary>Night sky credits</summary>
-        <p style="white-space:pre-wrap;overflow-wrap:anywhere">Universe night sky · Collioure
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere">Universe night sky
 
 Star positions, brightness and colour from HYG v4.1 and sky glow from AT-HYG v3.2, David Nash, The Astronomy Nexus.
 https://github.com/astronexus/HYG-Database
@@ -694,7 +682,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
     <div id="msg" class="hud"></div>
     <div id="splash">
       <svg><use href="#plane" /></svg><strong id="loadingPlane">FLYBY 17</strong
-      ><span>Loading Collioure, waves and sky…</span>
+      ><span>Loading…</span>
     </div>
     <script>
       window.onerror = function (m) {

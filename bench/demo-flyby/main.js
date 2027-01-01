@@ -50,7 +50,7 @@ import {createTouchControls} from '../kit/touch-controls.js';
 import {startFrameLoop, onLeave} from '../kit/page-lifecycle.js';
 import {createCrash} from './crash/index.js';
 import {approach, approaches} from './crash/approaches.js';
-import {inlandMenus} from './inland-menus.js';
+import {placeMenus} from './place-menus.js';
 import {createStartScreen} from './start-screen.js';
 import './style.css';
 const $ = (id) => document.getElementById(id),
@@ -88,7 +88,7 @@ function say(t) {
 }
 async function start() {
   const site = await loadSite();
-  if (!place.coast) inlandMenus($, place);
+  placeMenus($, place);
   renderer = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.debug.onShaderError = (gl, p, v, f) => {
