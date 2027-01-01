@@ -86,6 +86,22 @@ export function illuminateDay(day, sky) {
   Object.assign(day.lightDir, day.moonLit ? moon : sun);
 }
 
+// Hours that the clocks of the place are ahead of UTC at that instant, summer time included.
+export function zoneOffset(ms, timeZone = place.timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+  }).formatToParts(ms);
+  const {year, month, day, hour, minute} = Object.fromEntries(parts.map(({type, value}) => [type, Number(value)]));
+  return (Date.UTC(year, month - 1, day, hour, minute) - ms) / 3600000;
+}
+
+// date: the instant of midnight on the clocks of the place. The hours returned are on those clocks too.
 export function sunHour(date, evening) {
   // Centre of the disc crossing a level horizon, before local hill occlusion.
   let lo = evening ? 12 : 0,

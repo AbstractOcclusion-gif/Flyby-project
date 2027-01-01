@@ -39,7 +39,7 @@
       <div id="brand">
         <svg><use href="#plane" /></svg><strong id="aircraftName">RUSTBORN</strong><button id="fps" aria-label="Frame rate cap" title="Frame rate cap"><span id="fpsNow">– FPS</span
           ><span id="fpsCap">CAP 30</span></button
-        ><time id="clock">17:33</time>
+        ><time id="clock"></time>
       </div>
       <nav>
         <button id="mistKey" aria-label="Toggle height fog">Mist</button
@@ -134,13 +134,14 @@
         <label>Auto weather<input id="cycle" type="checkbox" /></label>
       </div>
       <div id="clockPanel" hidden>
-        <div class="row"><label id="hourTitle" for="hour">Time of day</label><output id="hour-value" for="hour">17:33</output></div>
-        <input class="slider" id="hour" type="range" min="0" max="23.95" step="0.05" value="17.55" />
+        <div class="row"><label id="hourTitle" for="hour">Time of day</label><output id="hour-value" for="hour"></output></div>
+        <input class="slider" id="hour" type="range" min="0" max="23.95" step="0.05" />
         <div id="timeOfDay" class="grid">
           <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button>
-          <button id="sunset">Sunset</button><button id="midnight">Midnight</button>
+          <button id="sunset">Sunset</button><button id="blueHour">Blue hour</button>
+          <button id="night">Night</button><button id="midnight">Midnight</button>
         </div>
-        <label>Universe sky · UTC<input type="checkbox" id="universeSky" checked /></label>
+        <label>Universe sky<input type="checkbox" id="universeSky" checked /></label>
         <div id="skyControls" hidden>
           <label>Collioure<input type="date" id="skyDate" value="2026-12-28" min="1900-01-01" max="2100-12-31"/></label>
           <label>Milky Way<input type="checkbox" id="galaxy" checked /></label>
@@ -649,7 +650,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
       <span id="load">1.0 G</span><span id="aoa">0° AoA</span><span id="climb">0 m/s</span>
     </div>
     <div class="hud" id="warning" hidden></div>
-    <button class="hud" hidden id="holdDawn">Hold · 05:00</button>
+    <button class="hud" hidden id="holdDawn">Hold</button>
     <button class="hud" hidden id="takeOver">Take control</button
     ><button class="hud" id="level" title="Roll upright and recover speed">Recover</button>
     <button class="hud" hidden id="motor">Stop engine</button>

@@ -6,7 +6,15 @@ import {DAY_FIELDS} from '../../src/weather/three/settings.js';
 
 const {smoothstep, clamp} = MathUtils;
 const {daylight, sunset} = CUMULUS_LIGHTS;
-const stops = {sunrise: 24 - sunset.hour, daylight: daylight.hour, sunset: sunset.hour, midnight: 0};
+// Hours that are not read from the sun: noon, the night of the views lit by lamps,
+// how long after sunset the blue hour is, and the dawn that Watch dawn plays in `seconds` a day.
+const NOON = 12,
+  NIGHT = 22,
+  BLUE_HOUR = 0.42,
+  DAWN = {from: 5, to: 9, seconds: 216};
+// Every named hour of the page: the buttons of the Time tab have these ids, and views ask for them with at().
+const named = (sun) => ({...sun, midnight: 0, night: NIGHT, blueHour: (sun.sunset + BLUE_HOUR) % 24});
+const stops = named({sunrise: 24 - sunset.hour, daylight: daylight.hour, sunset: sunset.hour});
 const daySky = new Color(0.47, 0.697, 1.04),
   goldSky = new Color(0.96, 0.41, 0.26),
   blueHour = new Color(0.092, 0.135, 0.258),
@@ -45,7 +53,6 @@ export function bindClock({day, volume, rays, view}) {
   $('durationLabel').textContent = label;
   const fixedInterval = view.getConfig().sky.captureInterval;
   const stop = $('holdDawn');
-  const endHour = 9;
   let previousDuration = null;
   function endPreview() {
     if (previousDuration === null) return;
@@ -57,21 +64,22 @@ export function bindClock({day, volume, rays, view}) {
   }
   function watchDawn() {
     endPreview();
-    select(5);
+    select(DAWN.from);
     previousDuration = duration.value;
-    duration.value = 216;
+    duration.value = DAWN.seconds;
     auto.checked = true;
     configure();
-    stop.textContent = 'Hold · 05:00';
+    stop.textContent = 'Hold · ' + hourLabel(DAWN.from);
     stop.hidden = false;
+    return 'Dawn · ' + hourLabel(DAWN.from) + ' to ' + hourLabel(DAWN.to);
   }
   stop.onclick = endPreview;
   let lastMinute = -1,
     lastHour;
   function refresh() {
-    if (previousDuration !== null && day.hour >= endHour) {
+    if (previousDuration !== null && day.hour >= DAWN.to) {
       endPreview();
-      day.setHour(endHour);
+      day.setHour(DAWN.to);
     }
     if (lastHour === day.hour) return;
     lastHour = day.hour;
@@ -131,12 +139,14 @@ export function bindClock({day, volume, rays, view}) {
   return {
     refresh,
     watchDawn,
-    select,
+    // name: a key of `named`.
+    at: (name) => select(times[name]),
+    // date: the instant of midnight on the clocks of the place, or null for the kit's own sun.
     astronomy(date) {
       times =
         date === null
           ? stops
-          : {...stops, daylight: 12, sunrise: sunHour(date, false), sunset: sunHour(date, true)};
+          : named({daylight: NOON, sunrise: sunHour(date, false), sunset: sunHour(date, true)});
       lastHour = undefined;
       lastMinute = -1;
     },

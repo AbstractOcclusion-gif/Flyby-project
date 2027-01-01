@@ -8,6 +8,7 @@ export const place = {
   origin: [666000, 6263000],
   coast: false,
   observer: {latitude: 43.46, longitude: 2.58},
+  timeZone: 'Europe/Paris',
   cloudBase: 1300, // clear of the ridge, 1013 m
   floor: 280, // the Thoré where it leaves the square
   mist: 'E',

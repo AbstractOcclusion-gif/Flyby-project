@@ -438,19 +438,15 @@ async function start() {
     inspect('canal');
     close();
   };
-  $('roadDay').onclick = () => {
-    $('daylight').click();
-    close();
-  };
-  $('roadNight').onclick = () => {
-    clock.select(22);
-    close();
-  };
-  $('roadBlue').onclick = () => {
-    $('sunset').click();
-    clock.select((system.day.hour + 0.42) % 24);
-    close();
-  };
+  for (const [id, hour] of [
+    ['roadDay', 'daylight'],
+    ['roadBlue', 'blueHour'],
+    ['roadNight', 'night'],
+  ])
+    $(id).onclick = () => {
+      clock.at(hour);
+      close();
+    };
   function leaveRoad() {
     if (!drive) return;
     drive.dispose();
@@ -617,7 +613,7 @@ async function start() {
     (view) => {
       if (view === 'bayGlow' || view === 'portGlow') {
         inspect(view);
-        clock.select(22);
+        clock.at('night');
         if ($('cycle').checked) $('cycle').click();
         document.querySelector('[data-w="cloudy 3"]').click();
         $('coverage').value = '84';
@@ -625,8 +621,8 @@ async function start() {
         close();
         return;
       }
-      if (view === 'lanterns' || view === 'townLights') clock.select(22);
-      if (view === 'seaCliff' || view === 'rockShelf') $('daylight').click();
+      if (view === 'lanterns' || view === 'townLights') clock.at('night');
+      if (view === 'seaCliff' || view === 'rockShelf') clock.at('daylight');
       inspect(view);
       close();
     },
@@ -1575,10 +1571,9 @@ async function start() {
   $('watchDawn').onclick = () => {
     if (running) run(false);
     close();
-    clock.watchDawn();
-    say('Dawn · 05:00 to 09:00');
+    say(clock.watchDawn());
   };
-  $('sunrise').click();
+  clock.at('sunrise');
   document.querySelector('[data-w="cloudy 1"]').click();
   route(place.intro, true);
   createStartScreen($, {

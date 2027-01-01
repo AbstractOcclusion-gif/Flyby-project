@@ -13,6 +13,7 @@ export const place = {
   coast: true,
   // open: true, in a place with no land at all (places/ocean).
   observer: {latitude: 42.526, longitude: 3.085}, // degrees, for the sky
+  timeZone: 'Europe/Paris', // whose clocks the page shows
   cloudBase: 520, // m above the sea
   floor: 0, // m, lowest ground the mist lies on. All its heights are counted from here
   mist: 'C', // way the mist is drawn at first, a letter of fog.path

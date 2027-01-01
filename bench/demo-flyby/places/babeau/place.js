@@ -8,6 +8,7 @@ export const place = {
   origin: [691000, 6261000],
   coast: false,
   observer: {latitude: 43.44, longitude: 2.89},
+  timeZone: 'Europe/Paris',
   cloudBase: 1050, // clear of the hills, 761 m
   floor: 120, // the Vernazobre at Saint-Chinian
   mist: 'E',

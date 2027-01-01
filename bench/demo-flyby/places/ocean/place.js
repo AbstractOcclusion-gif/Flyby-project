@@ -9,6 +9,7 @@ export const place = {
   open: true, // water all around
   relief: new URL('./island.gz', import.meta.url),
   observer: {latitude: 38.5, longitude: -30},
+  timeZone: 'Atlantic/Azores',
   cloudBase: 700, // m, as measured under the clouds of the trade winds
   floor: 0,
   mist: 'C',

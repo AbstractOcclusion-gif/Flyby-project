@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
-import {observerAt, localSky, sunHour, illuminateDay} from '../../bench/demo-flyby/observer.js';
+import {observerAt, localSky, sunHour, illuminateDay, zoneOffset} from '../../bench/demo-flyby/observer.js';
 import {DayCycle} from '../../src/weather/day.js';
 import {decodeSky, figures, count, named} from '../../bench/demo-flyby/star-field.js';
 import {createLocalLight} from '../../bench/demo-flyby/direct-light.js';
@@ -126,4 +126,16 @@ test('shadow tiles stay fixed through a camera turn and invalidate on movement, 
   assert.ok(!light.uniforms.localShadows.value);
   light.dispose();
   geometry.dispose();
+});
+
+test('The hours of a place are those on its clocks, summer time included', () => {
+  const noon = (month) => Date.UTC(2026, month, 21, 12);
+  assert.equal(zoneOffset(noon(11), 'Europe/Paris'), 1);
+  assert.equal(zoneOffset(noon(5), 'Europe/Paris'), 2);
+  assert.equal(zoneOffset(noon(11), 'Atlantic/Azores'), -1);
+  assert.equal(zoneOffset(noon(5), 'Atlantic/Azores'), 0);
+  // Collioure on 28 December: the sun is up at about 08:20 and down at about 17:25 on its clocks.
+  const midnight = Date.UTC(2026, 11, 28) - zoneOffset(Date.UTC(2026, 11, 28, 12)) * 3600000;
+  assert.ok(Math.abs(sunHour(midnight, false) - 8.33) < 0.15);
+  assert.ok(Math.abs(sunHour(midnight, true) - 17.42) < 0.15);
 });

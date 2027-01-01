@@ -1,9 +1,10 @@
 import {Vector3, MathUtils} from 'three';
 import {starField, figures} from './star-field.js';
-import {localSky, observerAt, illuminateDay} from './observer.js';
+import {localSky, observerAt, illuminateDay, zoneOffset} from './observer.js';
 import {updateFlightLight} from './clock.js';
 
-const dayMs = 86400000;
+const dayMs = 86400000,
+  hourMs = dayMs / 24;
 export async function bindSky({scene, view, day, clock, volume, rays, inspect, close, moonBeam}) {
   const field = await starField(scene, view);
   const $ = (id) => document.getElementById(id);
@@ -26,11 +27,17 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
       ? date.valueAsNumber
       : Date.parse(date.defaultValue);
   const active = () => mode.checked;
+  // The hours of the page are those on the clocks of the place. start: the instant of their midnight on the chosen date.
+  let start;
+  function setDate() {
+    // shortcut: one offset a day, read at its noon, so the night of a clock change is an hour off. Read it at each hour if that night is ever shown.
+    start = midnight() - zoneOffset(midnight() + dayMs / 2) * hourMs;
+    clock.astronomy(active() ? start : null);
+  }
   function reset() {
     instant = undefined;
     $('skyControls').hidden = !active();
-    $('hourTitle').textContent = active() ? 'Time of day · UTC' : 'Time of day';
-    clock.astronomy(active() ? midnight() : null);
+    setDate();
     view.configure({sky: {nightLight: active() ? 0.032 : standardLight}});
     volume.resetHistory();
     rays.reset();
@@ -58,7 +65,7 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
     glow.checked = true;
   };
   function resolve() {
-    const ms = midnight() + day.hour * 3600000;
+    const ms = start + day.hour * hourMs;
     if (ms !== instant) {
       instant = ms;
       sky = localSky(ms, observerAt(ms, field.axes));
@@ -86,11 +93,11 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
   }
   function preset(north) {
     mode.checked = true;
-    date.value = '2026-12-28';
+    date.value = date.defaultValue;
     figure.value = north ? 'all' : 'Ori';
     lines.checked = true;
     reset();
-    clock.select(22);
+    clock.at('night');
     if ($('cycle').checked) $('cycle').click();
     document.querySelector('[data-w="clear"]').click();
     point();
@@ -111,13 +118,13 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
       if (day.settings.auto && day.hour + (dt * 24) / day.settings.cycleSeconds >= 24) {
         date.valueAsNumber = midnight() + dayMs;
         if (!date.validity.valid) date.value = date.defaultValue;
-        clock.astronomy(midnight());
+        setDate();
       }
     },
     sync() {
       if (active()) {
         oldPhase = day.moonPhase;
-        if (instant !== midnight() + day.hour * 3600000) resolve();
+        if (instant !== start + day.hour * hourMs) resolve();
         illuminateDay(day, sky);
         updateFlightLight(day, volume);
       } else if (sky) {
