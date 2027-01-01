@@ -14,8 +14,11 @@ const REACH = {low: 90000, high: 700000, from: 400, to: 25000};
 export const HIT_RANGE = REACH.high; // m, the unit of the distance kept for the reprojection
 const FIELD_CELL = 40, // m of the field's texels
   PATTERN_CELL = 469; // m of the pattern's
+const STEP_PHASE = (Math.sqrt(5) - 1) / 2; // golden-ratio turn between successive detail samples
 const SMOOTHNESS = 0.7; // which smaller copy of the field the near clouds read: 0 shows its cells, 1 rounds their folds away
 const SETTLE = [2500, 9000]; // m, between which the clouds go over to the steadier blend of frames (cloud-flight.js)
+// Tailfin's cloud-resolve-shader.ts (Felix Yang, MIT). Distance in doublings, opacity and compressed Y in shares.
+const REACTIVE = {layer: [0.35, 1.7], opacity: [0.09, 0.55], light: [0.075, 0.37], compression: 0.35, reduction: 0.72};
 const STEP_BLUR = 0.18; // share of a step over which its sample is averaged
 const SOFTEN = 34, // m that an edge widens for each smaller copy of the field
   SUNK = 0.7; // share of that by which its light is taken further in, or the wide edge would shine more than the sharp one
@@ -165,6 +168,21 @@ function reachOut(source) {
   // No finer than a pixel can show, and never so fine that the cells of the field stand out.
   patch('(p.y-uCloudBottom)/uCloudThickness)),0.)', '(p.y-uCloudBottom)/uCloudThickness)),fieldLod)');
   patch('  float at=t;\n', `  float at=t;\n  fieldLod=max(${f(SMOOTHNESS)},log2(1.5*at*farPixel/${f(FIELD_CELL)}));\n`);
+  // Keep the jitter at entry. Scaling every stride by the same jitter moves the
+  // handoff to the coarse march back and forth across clouds behind a wisp.
+  patch('skip*(.87+.26*jitter)', 'skip');
+  // Decide the stride at the unwarped point, before moving the detail sample.
+  // Keep the pattern's correction for flattened clouds in the original rule.
+  const stride = source.match(/float localStep=[^;]+;\s+float skip=[^;]+;\s+float stepLen=[^;]+;/)?.[0];
+  if (!stride) throw Error('Missing near cloud stride');
+  patch(stride, '');
+  patch('if(d> -112.){', `${stride}
+  if(d> -112.){
+   // The sample owns half of each adjacent stride. Only jitter the span beyond one field cell.
+   float spanFree=max(0.,min(localStep,min(lastStep,stepLen))-${f(FIELD_CELL)});
+   float offset=(fract(jitter+float(i)*${f(STEP_PHASE)})-.5)*spanFree;
+   at+=offset;
+   p+=dir*offset;`);
   patch(
     'float skyOpen=1.-smoothstep(-108.,120.,occlusion.r);',
     `float skyOpen=1.-smoothstep(-108.,120.,occlusion.r);
@@ -207,6 +225,34 @@ function reachOut(source) {
   );
   patch('hit.r=mix(hit.r,rainDepth/range,weight);', `hit.r=mix(hit.r,rainDepth/${f(HIT_RANGE)},weight);`);
   return source;
+}
+
+// A change of cloud distance alone can be march noise. Reduce history only if the picture changed too.
+function reactiveBlend(patch) {
+  // The centre of the 3 x 3 already has both readings.
+  patch('vec4 beside = texture2D(layerNow, at);', `bool centre = x == 0 && y == 0;
+     vec4 beside = centre ? now : texture2D(layerNow, at);`);
+  patch('float there = mix(here, cloudLogDistance(sceneDepth, at), shows);',
+    'float there = centre ? here : mix(here, cloudLogDistance(sceneDepth, at), shows);');
+  patch('uniform sampler2D layerNow, layerBefore;', `uniform sampler2D layerNow, layerBefore;
+   uniform highp sampler2D depthsBefore;
+   // YCoCg brightness after Karis compression, using the existing neighbourhood mean.
+   float cloudLightY(vec3 rgb) {
+    return dot(rgb, vec3(.25, .5, .25)) / (1.0 + ${f(REACTIVE.compression)} * dot(rgb, vec3(.2126, .7152, .0722)));
+   }`);
+  // Record this frame even on a camera cut. Red and green still guide the final upscale.
+  patch('float settled = 0.0;', `float logHit = log2(1.0 + distanceNow);
+    depths.b = logHit;
+    float settled = 0.0;`);
+  patch('texture2D(layerBefore, beforeUV)', 'prior');
+  patch('vec4 margin =', `vec4 prior = texture2D(layerBefore, beforeUV);
+    float priorHit = textureLod(depthsBefore, beforeUV, 0.0).b;
+    float layerChange = smoothstep(${REACTIVE.layer.map(f).join(', ')}, abs(logHit - priorHit));
+    float opacityChange = smoothstep(${REACTIVE.opacity.map(f).join(', ')}, abs(now.a - prior.a));
+    float lightChange = smoothstep(${REACTIVE.light.map(f).join(', ')}, abs(cloudLightY(mean.rgb) - cloudLightY(prior.rgb)));
+    float reactive = layerChange * max(opacityChange, lightChange);
+    vec4 margin =`);
+  patch('(1.0 - passing)', `(1.0 - passing) * (1.0 - ${f(REACTIVE.reduction)} * reactive)`);
 }
 
 // The dome is captured at sea level. Higher up less air is left to scatter: it darkens from the zenith down, and what
@@ -254,6 +300,7 @@ export function createOpenSky(volume, view, windHeading) {
   volume.fragmentShader = reachOut(relight(layOut(volume.fragmentShader)));
   volume.maxDistance = HIT_RANGE;
   volume.settleFar = SETTLE;
+  volume.patchResolve = reactiveBlend;
   volume.patterns = patterns;
   const eyeHeight = {value: 0};
   thinOut(view.group.children.find((m) => m.material?.uniforms?.uHorizonHaze).material, {eyeHeight});

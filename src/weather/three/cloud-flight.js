@@ -385,6 +385,14 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
     gl_FragColor = mix(now, clamp(texture2D(layerBefore, beforeUV), low - margin, high + margin), mix(kept, max(kept, ${SETTLE.kept.toFixed(2)}), settled) * (1.0 - passing));
    }`,
   });
+  // A host can use the spare channels of the existing depth history in its resolve.
+  if (cumulus?.patchResolve) {
+    blendUniforms.depthsBefore = {value: null};
+    cumulus.patchResolve((a, b) => {
+      if (!blend.fragmentShader.includes(a)) throw Error('Missing cloud resolve hook: ' + a);
+      blend.fragmentShader = blend.fragmentShader.replace(a, b);
+    });
+  }
   let output = target.texture,
     depths = null;
   return {
@@ -450,6 +458,7 @@ export function createCloudFlight({cloudUniforms, lightUniforms, skyUniforms, su
       if (smoothing > 0) {
         const write = 1 - history.latest;
         blendUniforms.layerBefore.value = history.targets[history.latest].texture;
+        if (blendUniforms.depthsBefore) blendUniforms.depthsBefore.value = history.targets[history.latest].textures[1];
         blendUniforms.kept.value = history.valid ? smoothing : 0;
         quad.material = blend;
         renderer.setRenderTarget(history.targets[write]);

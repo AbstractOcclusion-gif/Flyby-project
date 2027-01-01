@@ -62,6 +62,21 @@ export function attachSky(volume) {
 // sun behind fog in blue skies.
 const FULL_SHAFTS = 0.8;
 export const shaftShare = (cloud) => T.MathUtils.smoothstep(cloud, 0, FULL_SHAFTS);
+
+// Reuse the history clamp's neighbours to remove diagonal dither from the scattered light.
+// Each axis takes half the difference between the centre and the mean of its two neighbours.
+// Their product cancels variation along one axis alone and has unit gain on a checkerboard.
+function softenDiagonalLight(patch) {
+  patch('vec2 texel =', `vec3 diagonal = vec3(0.0);
+  vec2 texel =`);
+  patch('low = min(low, near);', `float wx = x == 0 ? 0.5 : -0.25;
+    float wy = y == 0 ? 0.5 : -0.25;
+    diagonal += near.rgb * (wx * wy);
+    low = min(low, near);`);
+  patch('vec4 view = uInverseProjection * vec4(vUv', `current.rgb = clamp(current.rgb - diagonal, low.rgb, high.rgb);
+  vec4 view = uInverseProjection * vec4(vUv`);
+}
+
 export function sunlight(renderer, view, volume, mapCover, streets) {
   const {shadeGrid, cut, dusk, amount, flightLight} = volume.uniforms;
   const shift = view.sky.cloudUniforms.uCloudOffset;
@@ -91,6 +106,7 @@ export function sunlight(renderer, view, volume, mapCover, streets) {
   const pass = createVolumetricLight({
     renderer,
     cloudDepth: true,
+    patchResolve: place.open ? softenDiagonalLight : undefined,
     rig: streets?.rig,
     lightDensity: 0.037,
     lightSteps: 5,
