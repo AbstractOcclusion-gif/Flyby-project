@@ -92,7 +92,7 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
       const threshold = lerp(curve[i], curve[Math.min(100, i + 1)], next - i);
       air.cut = volume.uniforms.cut.value = threshold;
       air.amount = volume.uniforms.amount.value = next * 0.01;
-      $('pctSky').textContent = Math.round(next) + '%';
+      $('coverageValue').textContent = Math.round(next) + '%';
       $('label').textContent =
         manual === null ? fronts.find((b) => b.dataset.w === wanted).textContent : Math.round(next) + '% cover';
       $('coverage').value = Math.round(next);
@@ -124,14 +124,14 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
     weather.setAuto($('cycle').checked, {holdSeconds: [22, 42], transitionSeconds: [8, 14]});
   };
   $('rays').oninput = () => {
-    $('rayValue').textContent = $('rays').value + '%';
+    $('raysValue').textContent = $('rays').value + '%';
     rays.reset();
   };
   $('windScale').oninput = () => {
     const v = $('windScale').value * 0.01;
     followWind();
     weather.setScales({wind: v});
-    $('windValue').textContent = v.toFixed(1) + '×';
+    $('windScaleValue').textContent = v.toFixed(1) + '×';
   };
   $('bow').onchange = () => view.configure({appearance: {rainbow: $('bow').checked}});
 

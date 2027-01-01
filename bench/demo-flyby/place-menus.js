@@ -10,9 +10,11 @@ export function placeMenus($, place) {
   $('regionTitle').textContent = place.region;
   const buttons = (parent, prefix, names) =>
     $(parent).replaceChildren(
-      ...Object.entries(names).map(([id, label]) =>
-        Object.assign(document.createElement('button'), {id: prefix + id, textContent: label}),
-      ),
+      ...Object.entries(names).map(([id, label]) => {
+        // Two controls with one id: the second never answers.
+        if ($(prefix + id)) throw Error(`The start "${id}" of ${place.name} takes the id of another control`);
+        return Object.assign(document.createElement('button'), {id: prefix + id, textContent: label});
+      }),
     );
   // The flight starts that show a zone of mist stand in the Fog tab, the others in Options.
   const inFog = ([id]) => place.zoneViews?.includes(id);

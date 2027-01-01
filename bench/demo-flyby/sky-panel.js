@@ -2,6 +2,7 @@ import {Vector3, MathUtils} from 'three';
 import {starField, figures} from './star-field.js';
 import {localSky, observerAt, illuminateDay, zoneOffset} from './observer.js';
 import {updateFlightLight} from './clock.js';
+import {place} from './place.js';
 
 const dayMs = 86400000,
   hourMs = dayMs / 24;
@@ -50,7 +51,7 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
   const look = {};
   const sliders = [power, $('starSize'), $('galaxyGain'), $('lineGain')];
   for (const slider of sliders) {
-    const output = slider === power ? $('gainLabel') : $(slider.id + 'Label');
+    const output = $(slider.id + 'Value');
     slider.oninput = () => {
       look[slider.id] = slider.valueAsNumber;
       output.value = look[slider.id].toFixed(1) + '×';
@@ -141,7 +142,8 @@ export async function bindSky({scene, view, day, clock, volume, rays, inspect, c
       field.update(active(), figure.value, lines.checked, glow.checked, look, day, sky, height);
     },
     look(camera) {
-      camera.position.set(260, 42, 515);
+      const [x, y, z] = place.skyWatch ?? place.routes[place.intro];
+      camera.position.set(x, y, z);
       camera.up.set(0, 1, 0);
       camera.lookAt(camera.position.x + aim.x, camera.position.y + aim.y, camera.position.z + aim.z);
     },

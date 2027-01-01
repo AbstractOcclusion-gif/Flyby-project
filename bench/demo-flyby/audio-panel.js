@@ -1,6 +1,7 @@
 import {slider, RANGE} from '../sound/mixer.js';
 import {channels} from './flight-mix.js';
 import {makeAudio} from './audio.js';
+import {sliderRow} from './rows.js';
 
 export function bindAudio(state, isRunning) {
   const panel = document.getElementById('audioPanel');
@@ -20,12 +21,8 @@ export function bindAudio(state, isRunning) {
   for (const [id, [title, gain]] of Object.entries(channels)) {
     levels[id] = gain;
     if (id === 'music' && state.soundtrack === false) continue;
-    const label = document.createElement('label');
-    label.textContent = title;
-    const input = document.createElement('input');
-    const output = document.createElement('output');
-    input.type = 'range';
-    input.id = 'mix-' + id;
+    const input = Object.assign(document.createElement('input'), {type: 'range'});
+    const output = sliderRow(rows, 'mix-' + id, title, input);
     input.setAttribute('aria-label', title + ' volume');
     output.textContent = Math.round(100 * gain) + '%';
     slider(input, RANGE, gain, (value) => {
@@ -33,8 +30,6 @@ export function bindAudio(state, isRunning) {
       output.textContent = Math.round(100 * value) + '%';
       audio.level(id, value);
     });
-    label.append(input, output);
-    rows.append(label);
   }
   function sync() {
     audio.sync(enabled.checked && isRunning());

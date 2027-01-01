@@ -792,11 +792,12 @@ p {
   margin: 0 0 6px;
   color: #aadfdd;
 }
-#audioLevels label {
-  display: grid;
+#audioLevels .fx-slider {
   grid-template-columns: 61px 1fr 40px;
   font-size: 13px;
   gap: 7px;
+}
+#audioLevels label {
   min-height: 39px;
 }
 #audioLevels input {

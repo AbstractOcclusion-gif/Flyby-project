@@ -55,7 +55,7 @@ export function bindGlow($, volume) {
   function sync() {
     volume.uniforms.cityGlow.value = on.checked ? power.valueAsNumber * 0.01 : 0;
     power.disabled = !on.checked;
-    $('glowReadout').textContent = power.value + '%';
+    $('glowPowerValue').textContent = power.value + '%';
     compare.textContent = on.checked ? 'Glow off' : 'Glow on';
     volume.resetHistory();
   }

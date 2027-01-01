@@ -27,7 +27,7 @@ export const place = {
     under: [-2200, 480, 1500, 1.2, 0.2],
     above: [3000, 3900, -2500, -2.3, 0.42],
     high: [-5000, 8000, 4000, 2.6, 0.42],
-    top: [8000, 12000, 6000, 0.9, 0.46],
+    veryHigh: [8000, 12000, 6000, 0.9, 0.46],
     space: [-6000, 38000, 45700, -0.2, 0.4],
   },
   labels: {
@@ -39,7 +39,7 @@ export const place = {
     under: 'Under the clouds',
     above: 'Above · 3.9 km',
     high: 'High · 8 km',
-    top: 'Very high · 12 km',
+    veryHigh: 'Very high · 12 km',
     space: 'Edge of space · 38 km',
   },
   intro: 'island',

@@ -58,6 +58,7 @@ export const place = {
   },
   zoneViews: ['basin', 'valleys', 'overlook'], // the starts that show a zone of mist, offered in the Fog tab
   intro: 'basin', // the start shown behind the menu
+  skyWatch: [260, 42, 515], // x, altitude, z in m: over the bay, where the night sky is looked at from. Without it, from the intro
   restart: 'bay', // where a flight resumes after a contact
   // Where a walk can start, each on a mapped road and clear of buildings: the
   // drive's own starts, a hill road above the town, and a street of gardens (x, z in m, heading in rad).

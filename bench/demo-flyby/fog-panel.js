@@ -1,6 +1,7 @@
 import {APPEARANCE_FIELDS} from '../../src/weather/three/settings.js';
 import {ZONES} from './fog-zones.js';
 import {BANKS} from './fog.js';
+import {sliderRow} from './rows.js';
 const $ = (id) => document.getElementById(id);
 export function bindFog(fog, {volume, choose}) {
   const mask = fog.zones.zoneMask.value;
@@ -19,8 +20,8 @@ export function bindFog(fog, {volume, choose}) {
     $('thermometer').textContent =
       c.air.toFixed(1) + ' °C air · ' + c.dew.toFixed(1) + ' °C dew point · ' + Math.round(c.rh) + '% RH';
     if (c.humidity === null) $('humidity').value = Math.round(c.referenceRH);
-    $('humidityOut').value = Math.round(c.referenceRH) + '%';
-    $('tempOut').value = (c.offset > 0 ? '+' : '') + c.offset + ' °C';
+    $('humidityValue').value = Math.round(c.referenceRH) + '%';
+    $('tempDeltaValue').value = (c.offset > 0 ? '+' : '') + c.offset + ' °C';
     $('climateState').textContent = c.possible ? 'Mist possible' : 'Below saturation';
     $('localWeather').classList.toggle('selected', c.humidity === null && c.offset === 0);
   }
@@ -92,23 +93,8 @@ export function bindFog(fog, {volume, choose}) {
   }
   for (const k of Object.keys(fog.manual)) {
     const {min, max, step, label} = APPEARANCE_FIELDS[k];
-    const row = document.createElement('div');
-    row.className = 'fx-slider';
-    const input = Object.assign(document.createElement('input'), {
-      id: k,
-      type: 'range',
-      min,
-      max,
-      step,
-      className: 'slider',
-    });
-    const caption = Object.assign(document.createElement('label'), {
-      htmlFor: k,
-      textContent: label.replace('Bank ', ''),
-    });
-    const output = Object.assign(document.createElement('output'), {id: k + 'Value'});
-    row.append(caption, input, output);
-    $('fogSliders').append(row);
+    const input = Object.assign(document.createElement('input'), {type: 'range', min, max, step});
+    sliderRow($('fogSliders'), k, label.replace('Bank ', ''), input);
     input.oninput = () => {
       fog.manual[k] = input.valueAsNumber;
       fog.mode = 'Manual';

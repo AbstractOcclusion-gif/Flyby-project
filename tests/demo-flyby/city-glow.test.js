@@ -48,7 +48,7 @@ test('comparison preserves glow strength and resets temporal history', () => {
     cityGlow: {checked: true},
     glowPower: {valueAsNumber: 135, value: '135'},
     compareGlow: {},
-    glowReadout: {},
+    glowPowerValue: {},
   };
   let resets = 0;
   const value = {};

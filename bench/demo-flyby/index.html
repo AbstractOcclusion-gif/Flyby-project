@@ -88,12 +88,12 @@
           <div class="fx-slider">
             <label for="humidity">Base humidity</label>
             <input id="humidity" class="slider" type="range" min="35" max="100" step="1" />
-            <output id="humidityOut" for="humidity"></output>
+            <output id="humidityValue" for="humidity"></output>
           </div>
           <div class="fx-slider">
             <label for="tempDelta">Air temp. Δ</label>
             <input id="tempDelta" class="slider" type="range" min="-6" max="9" step=".5" value="0" />
-            <output id="tempOut" for="tempDelta"></output>
+            <output id="tempDeltaValue" for="tempDelta"></output>
           </div>
           <div class="row"><button id="localWeather">Follow weather</button><small id="climateState"></small></div>
         </div>
@@ -131,7 +131,7 @@
         <label>Auto weather<input id="cycle" type="checkbox" /></label>
       </div>
       <div id="clockPanel" hidden>
-        <div class="row"><label id="hourTitle" for="hour">Time of day</label><output id="hour-value" for="hour"></output></div>
+        <div class="row"><label id="hourTitle" for="hour">Time of day</label><output id="hourValue" for="hour"></output></div>
         <input class="slider" id="hour" type="range" min="0" max="23.95" step="0.05" />
         <div id="timeOfDay" class="grid">
           <button id="sunrise">Sunrise</button><button id="daylight">Daylight</button>
@@ -146,16 +146,16 @@
           <label>Highlight<select id="figure"><option value="all">All figures</option></select></label>
           <p id="skyStatus"></p>
           <button id="aimSky">Look at selection</button>
-          <div class="row"><label for="starGain">Star brightness</label><output id="gainLabel">1.0×</output></div>
+          <div class="row"><label for="starGain">Star brightness</label><output id="starGainValue">1.0×</output></div>
           <input type="range" class="slider" id="starGain" min="0.2" max="3" step="0.1" value="1"/>
-          <div class="row"><label for="starSize">Star size</label><output id="starSizeLabel" for="starSize">1.0×</output></div>
+          <div class="row"><label for="starSize">Star size</label><output id="starSizeValue" for="starSize">1.0×</output></div>
           <input type="range" class="slider" id="starSize" min="0.5" max="2" step="0.1" value="1" />
-          <div class="row"><label for="galaxyGain">Milky Way brightness</label><output id="galaxyGainLabel" for="galaxyGain">1.0×</output></div>
+          <div class="row"><label for="galaxyGain">Milky Way brightness</label><output id="galaxyGainValue" for="galaxyGain">1.0×</output></div>
           <input type="range" class="slider" id="galaxyGain" min="0" max="3" step="0.1" value="1" />
-          <div class="row"><label for="lineGain">Line strength</label><output id="lineGainLabel" for="lineGain">1.0×</output></div>
+          <div class="row"><label for="lineGain">Line strength</label><output id="lineGainValue" for="lineGain">1.0×</output></div>
           <input type="range" class="slider" id="lineGain" min="0" max="2" step="0.1" value="1" />
           <button id="skyDefaults">Reset sky appearance</button>
-          <p>Look at selection fixes the camera over the bay. Run Auto time to watch stars drift. Tap Fly to return.</p>
+          <p>Look at selection fixes the camera. Run Auto time to watch stars drift. Tap Fly to return.</p>
         </div>
         <div class="row" id="durationRow">
           <label for="cycleSeconds" id="durationLabel">Day duration · s</label>
@@ -168,7 +168,7 @@
       </div>
       <div id="coverBlock">
         <div class="row">
-          <label for="coverage">Cloud cover</label><output id="pctSky">40%</output><button id="follow">Auto</button>
+          <label for="coverage">Cloud cover</label><output id="coverageValue">40%</output><button id="follow">Auto</button>
         </div>
         <input
           class="slider"
@@ -209,13 +209,13 @@
       </div>
       <div id="lighting" hidden>
         <label>City glow on clouds<input id="cityGlow" type="checkbox" checked /></label>
-        <div class="row"><label for="glowPower">City glow strength</label><output id="glowReadout">100%</output></div>
+        <div class="row"><label for="glowPower">City glow strength</label><output id="glowPowerValue">100%</output></div>
         <input class="slider" type="range" id="glowPower" min="5" max="250" step="5" value="100" />
         <label>Volumetric sunlight<input id="beams" type="checkbox" checked /></label>
-        <div class="row"><label for="rays">Shaft strength</label><output id="rayValue">100%</output></div>
+        <div class="row"><label for="rays">Shaft strength</label><output id="raysValue">100%</output></div>
         <input class="slider" type="range" id="rays" min="0" max="240" step="5" value="100" />
         <button data-coast id="beamRun">Low pass · 335 m</button>
-        <div class="row"><label for="windScale">Wind multiplier</label><output id="windValue">1.0×</output></div>
+        <div class="row"><label for="windScale">Wind multiplier</label><output id="windScaleValue">1.0×</output></div>
         <input class="slider" type="range" id="windScale" min="0" max="200" value="100" step="10" />
         <label>Rainbow after rain<input id="bow" type="checkbox" checked /></label>
         <p>Try Cumulus at sunset for long shadows, or turn off volumetric sunlight to compare FPS.</p>
@@ -235,9 +235,9 @@
           <p id="waveMode">Hs combines wind waves and swell.</p>
           <p>↑ Above the manual slider range</p>
         </details>
-        <div class="row"><label for="foam">Whitecaps</label><output id="foamVal">100%</output></div>
+        <div class="row"><label for="foam">Whitecaps</label><output id="foamValue">100%</output></div>
         <input class="slider" type="range" min="0" max="200" value="100" step="5" id="foam" />
-        <div class="row"><label for="glint">Sun glitter</label><output id="glintVal">100%</output></div>
+        <div class="row"><label for="glint">Sun glitter</label><output id="glintValue">100%</output></div>
         <input class="slider" type="range" min="0" max="200" value="100" step="5" id="glint" />
         <p>Choosing weather or changing wind restores Auto. Adjust wind in Light.</p>
       </div>
@@ -521,7 +521,7 @@
         ><label>Reverse pitch<input type="checkbox" id="invert" /></label>
           <label>Two joysticks<input type="checkbox" id="twin" checked /></label>
           <label>Auto level when the stick is released<input type="checkbox" id="autoLevel" checked /></label>
-          <div class="row"><label for="feel">Plane stick sensitivity</label><output id="feelVal">40%</output></div>
+          <div class="row"><label for="feel">Plane stick sensitivity</label><output id="feelValue">40%</output></div>
           <input class="slider" type="range" min="20" max="100" value="40" step="5" id="feel" />
           <p id="stickGuide"></p>
           <p id="verticalNote" hidden>
@@ -656,7 +656,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&
     </div>
     <label class="hud" id="liftBar" hidden>
       Height<input type="range" id="viewLift" min="0" max="1000" step="1" aria-label="Inspection height" />
-      <output for="viewLift" id="liftValue"></output>
+      <output for="viewLift" id="viewLiftValue"></output>
     </label>
     <footer class="hud">
       <div><b>AIRSPEED</b><strong id="speed">—</strong> <small>km/h</small></div>

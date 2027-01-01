@@ -1,5 +1,6 @@
 import {createCameraPostPanel} from '../../src/camera/panel.js';
 import {LOOKS, ORIGINAL, TONE_MAPS} from './looks.js';
+import {sliderRow} from './rows.js';
 
 const STORAGE = 'flyby.look.v1';
 const $ = (id) => document.getElementById(id);
@@ -22,21 +23,17 @@ export function bindPostPanel(post) {
   const listen = (element, type, fn) => element.addEventListener(type, fn, {signal: listeners.signal});
 
   function row(parent, key, title, input, format = percent) {
-    const label = document.createElement('label');
-    input.id = key;
-    label.htmlFor = key;
-    label.textContent = title;
-    const output = document.createElement('output');
-    output.id = key + 'Val';
-    output.htmlFor.add(key);
     const slider = input.type === 'range';
     const toggle = input.type === 'checkbox';
-    if (slider) input.className = 'slider';
-    const wrap = document.createElement('div');
-    wrap.className = slider ? 'fx-slider' : 'fx-row';
-    wrap.append(label, input);
-    if (slider) wrap.append(output);
-    parent.append(wrap);
+    let output;
+    if (slider) output = sliderRow(parent, key, title, input);
+    else {
+      input.id = key;
+      const label = Object.assign(document.createElement('label'), {htmlFor: key, textContent: title});
+      const wrap = Object.assign(document.createElement('div'), {className: 'fx-row'});
+      wrap.append(label, input);
+      parent.append(wrap);
+    }
     controls.set(key, {
       input,
       group: parent,

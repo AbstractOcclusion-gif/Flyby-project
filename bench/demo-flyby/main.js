@@ -239,7 +239,7 @@ async function start() {
   for (const id of ['glint', 'foam'])
     $(id).oninput = () => {
       scenery.controls[id] = +$(id).value / 100;
-      $(id + 'Val').textContent = $(id).value + '%';
+      $(id + 'Value').textContent = $(id).value + '%';
     };
   for (const b of $('seaState').children)
     b.onclick = () => {
@@ -737,7 +737,7 @@ async function start() {
   }
   $('twin').onchange = stickLayout;
   $('feel').oninput = () => {
-    $('feelVal').textContent = $('feel').value + '%';
+    $('feelValue').textContent = $('feel').value + '%';
   };
   stickLayout();
   function power(value) {

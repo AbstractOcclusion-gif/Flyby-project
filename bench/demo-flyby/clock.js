@@ -88,7 +88,7 @@ export function bindClock({day, volume, rays, view}) {
     if (minute === lastMinute) return;
     lastMinute = minute;
     const time = hourLabel(day.hour);
-    $('clock').textContent = $('hour-value').textContent = time;
+    $('clock').textContent = $('hourValue').textContent = time;
     if (previousDuration !== null) stop.textContent = 'Hold · ' + time;
     hour.value = day.hour;
     hour.setAttribute('aria-valuetext', time);

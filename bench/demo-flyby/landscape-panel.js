@@ -37,7 +37,7 @@ export const landscapeViews = {
 };
 export function bindLandscape($, detail, scenery, inspect, reset) {
   const lift = $('viewLift');
-  const label = $('liftValue');
+  const label = $('viewLiftValue');
   // A square law keeps fine control close to the vines. Only the inspection
   // camera moves, relative to the same fixed ground datum in both presets.
   let height;
