@@ -818,12 +818,16 @@ p {
 #sky #fxTab {
   flex: 0.83;
 }
-#sky .tabs {
+#sky .tabs,
+#opts .tabs {
   position: sticky;
   top: -10px;
   background: #0b2237;
   z-index: 1;
   padding-top: 6px;
+}
+#opts .tabs {
+  top: -16px; /* the padding of the panel */
 }
 #lookPresets {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1505,7 +1509,8 @@ body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar 
 #roadMenu #driveStart,#roadFly,#go {background:var(--gold);color:#082338}
 body:not(.driving) #roadHUD,body:not(.driving) #debugLabel,
 body.driving :is(.touch-controls,footer,#brand svg,#aircraftName,#warning,#level,#power,#attitude,#instruments,#leftHint,#motor,#hover,#takeOver,#landAction,#driveStart,#surveyStop),
-body.driving #opts > :not(:first-child,#roadMenu,#timing,#res,#audioPanel,#quality,label:has(#sound)) {display:none!important}
+body.driving :is(#worldTab,#world),body.driving #vehicle > :not(:first-child,#roadMenu),
+body.driving #settings > :not(#timing,#res,#audioPanel,#quality,label:has(#sound)) {display:none!important}
 body.driving #brand:before {content:'DRIVE';color:var(--gold);font-weight:800}
 body.driving:not(.hidden) #roadHUD {display:block!important;inset:auto var(--gap) var(--gap);height:0;pointer-events:none}
 #roadHUD > *,#evidenceKey {background:var(--ink);border:var(--edge);border-radius:16px;pointer-events:auto}
@@ -1554,7 +1559,7 @@ body.driving:has(#plot:not([hidden])) #evidenceKey {display:none!important}
   #roadHUD #tripProgress {bottom:54px}
 }
 
-body.driving #gtSelect,#gtChoice[hidden],#gtChoice:not(:has(#opel:checked)) #lampSelect,#roadMenu:has(#gtChoice[hidden]) #gtCredits {display:none!important}
+body.driving #gtSelect,#gtChoice[hidden],#gtChoice:not(:has(#opel:checked)) #lampSelect,#opts:has(#gtChoice[hidden]) #gtCredits {display:none!important}
 #gtCredits a {color:var(--gold)}
 
 body:not(.gtCar) #wipeSelect,body:not(.livingCar) :is(#driverSwitches,#gearMode,#gearNumber,#driveRPM,#driveRev),
@@ -1638,10 +1643,9 @@ body.walking #brand:before {content:'ON FOOT'!important}
 /* A place with no land: nothing to drive, survey or light up. */
 body:not(.open) [data-open],
 .open #roadMenu,
-.open #opts > h3:first-child,
-.open #landPanel,
+.open #vehicle > h3:first-child,
+.open :is(#worldTab, #world, #groundCredits),
 .open [data-inland],
-.open #aircraftControls > label,
 .open label:has(#cityGlow),
 .open .row:has([for=glowPower]),
 .open #glowPower {display:none!important}

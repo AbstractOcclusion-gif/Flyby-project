@@ -52,6 +52,7 @@ import {createCrash} from './crash/index.js';
 import {approach, approaches} from './crash/approaches.js';
 import {placeMenus} from './place-menus.js';
 import {createStartScreen} from './start-screen.js';
+import {bindTabs} from './tabs.js';
 import './style.css';
 const $ = (id) => document.getElementById(id),
   {clamp, lerp, damp} = T.MathUtils,
@@ -501,6 +502,7 @@ async function start() {
         },
       });
       document.body.classList.add('driving');
+      showOptions('vehicleTab'); // the World tab is not offered on the ground
       evidenceKey();
       audio.sync();
       say(mode.hello(drive));
@@ -883,6 +885,13 @@ async function start() {
       close();
       $(menu).hidden = !show;
     };
+  const showOptions = bindTabs(
+    $,
+    {vehicleTab: 'vehicle', worldTab: 'world', settingsTab: 'settings', creditsTab: 'credits'},
+    () => {
+      $('opts').scrollTop = 0;
+    },
+  );
   function choose(group, pick) {
     for (const b of $(group).children) b.classList.toggle('selected', pick(b));
   }

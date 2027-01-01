@@ -1,5 +1,6 @@
 import {bindGlow} from './city-glow.js';
 import {bindClock} from './clock.js';
+import {bindTabs} from './tabs.js';
 import {place} from './place.js';
 import {MathUtils} from 'three';
 const {clamp, lerp} = MathUtils;
@@ -45,16 +46,11 @@ export function bindWeather({system, weather, volume, view, air, rays, close, ch
   };
   if (volume.uniforms.cityGlow) bindGlow($,volume);
   const clock = bindClock({day: system.day, volume, view, rays});
-  for (const name in tabs)
-    $(name).onclick = () => {
-      for (const id in tabs) {
-        $(tabs[id]).hidden = id !== name;
-        $(id).classList.toggle('selected', id === name);
-      }
-      $('coverBlock').hidden = name !== 'presets' && name !== 'optics';
-      $('automation').hidden = name !== 'presets' && name !== 'timeTab';
-      $('sky').scrollTop = 0;
-    };
+  bindTabs($, tabs, (name) => {
+    $('coverBlock').hidden = name !== 'presets' && name !== 'optics';
+    $('automation').hidden = name !== 'presets' && name !== 'timeTab';
+    $('sky').scrollTop = 0;
+  });
   $('dismiss').onclick = close;
   function presetUI(name) {
     wanted = name;
