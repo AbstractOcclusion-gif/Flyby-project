@@ -6,7 +6,7 @@ import {makeBands, waveGain} from './spectrum.js';
 // Waves shorter than this share of their distance are left out: the mesh is too coarse there. The open sea has a finer one.
 export const RELIEF = place.open ? 0.123 : 0.172;
 // m. No wave reaches higher.
-const CEILING = place.open ? 60 : 24;
+export const CEILING = place.open ? 60 : 24;
 // Share the Gerstner band constants with surface contact. Precompute wave
 // direction, frequency and phase once per frame instead of at every vertex.
 // storm: createStormSea, where breaking waves run in open water.
@@ -14,6 +14,7 @@ export function bindWaves(material, storm) {
   const windGain = 0.42;
   const tau = 2 * Math.PI;
   const bands = makeBands(place.open);
+  const windCount = bands.filter((b) => b.group === 'wind').length;
   const waves = bands.map(() => new T.Vector4()),
     u = material.uniforms;
   if (u.shower) u.windAuto = {value: true};
@@ -30,7 +31,7 @@ export function bindWaves(material, storm) {
      vec2 dir=wave.xy/k;
      float phase=dot(wave.xy,xz)+wave.z;
      float a=wave.w*smoothstep(limit*.7,limit*1.5,len);
-     ${u.shower ? 'if(i<' + bands.filter((b) => b.group === 'wind').length + ')a*=1.+windPulse*' + windGain + ';' : ''}
+     ${u.shower ? 'if(i<' + windCount + ')a*=1.+windPulse*' + windGain + ';' : ''}
      float sn=a*sin(phase),cs=a*cos(phase);
      f.height+=sn;
      f.slope+=cs*wave.xy;
@@ -46,6 +47,7 @@ export function bindWaves(material, storm) {
         '  if(limit<350.)addWaves(field,vSource,limit);',
     );
   return {
+    windCount,
     // The wake mesh runs on the same sea bands and uses the same camera
     // filter. Both paths remain beyond the 34 m coastal damping strip.
     trailSurface: {

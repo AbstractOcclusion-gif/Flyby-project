@@ -284,7 +284,7 @@ function validate(settings) {
 // (optional). Every setting is live in `settings` (set(name, value) checks them).
 // Returns {settings, set(name, value), render(scene, camera, environment, input?),
 // capture(scene, camera, environment, input?) -> {color, depth}, dispose()}.
-export function createVolumetricLight({renderer, sun, rig, cloudDepth = false, ...overrides} = {}) {
+export function createVolumetricLight({renderer, sun, rig, cloudDepth = false, patchResolve, ...overrides} = {}) {
   if (typeof renderer?.render !== 'function') throw new TypeError('Volumetric light needs a renderer');
   const covers = sunCovers(sun);
   if (rig !== undefined && typeof rig?.lights?.glsl !== 'string') throw new TypeError('Volumetric light takes the rig of createLightRig');
@@ -319,6 +319,10 @@ export function createVolumetricLight({renderer, sun, rig, cloudDepth = false, .
   const resolveUniforms = {...view, uCameraWorld: marchUniforms.uCameraWorld, uPreviousViewProjection: {value: history.viewProjection},
     tVolumeCurrent: {value: volumeTarget.texture}, tVolumeHistory: {value: null}, uVolumeSize: compositeUniforms.uVolumeSize, uVolumeTemporal: {value: 0}};
   const resolve = new THREE.ShaderMaterial({uniforms: resolveUniforms, vertexShader: QUAD_VERTEX, fragmentShader: RESOLVE_FRAGMENT, depthTest: false, depthWrite: false, toneMapped: false});
+  patchResolve?.((a, b) => {
+    if (!resolve.fragmentShader.includes(a)) throw Error('Missing volumetric resolve hook: ' + a);
+    resolve.fragmentShader = resolve.fragmentShader.replace(a, b);
+  });
   const geometry = new THREE.PlaneGeometry(2, 2), quad = new THREE.Mesh(geometry, march), quadScene = new THREE.Scene(), quadCamera = new THREE.Camera();
   quad.frustumCulled = false; quadScene.add(quad);
   const scope = createRenderScope(renderer), size = new THREE.Vector2();

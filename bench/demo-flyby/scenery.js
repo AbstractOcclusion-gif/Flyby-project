@@ -7,12 +7,12 @@ import {limitBreakers} from './waterline.js';
 import {bankShader} from './bank-shader.js';
 import {shelfGLSL} from './surf.js';
 import {makeTerrain} from './terrain-view.js';
-import {createOpenSea, openWater, openWaterGLSL, roundSea, SEA_LEVELS, SEA_RADIUS} from './open-sea.js';
+import {createOpenSea, createSeaVisibility, openWater, openWaterGLSL, roundSea, SEA_LEVELS, SEA_RADIUS} from './open-sea.js';
 import {createSeaLight} from './sea-light.js';
 import {seaTargets, advanceSea} from './sea-state.js';
 import {APERIODIC_GLSL} from '../../src/water/ocean/aperiodic.js';
 import {tileSizes} from './spectrum.js';
-import {bindWaves, RELIEF} from './waves.js';
+import {bindWaves, CEILING, RELIEF} from './waves.js';
 import {createStormSea} from './storm-sea.js';
 import {createStormSpray} from './storm-spray.js';
 import {createIsland} from './island.js';
@@ -280,7 +280,7 @@ export async function createScenery(
   return textureGrad(waves,oceanAperiodicSampleUv(q,cell),dx,dy)-.5;
  }`,
     ) + (place.open ? openWater(surface(volume.uniforms.shower)) : surface(volume.uniforms.shower));
-  if (place.open) roundSea(material);
+  if (place.open) roundSea(material, field.windCount);
   const island = place.relief ? await createIsland(scene, material.uniforms, place.relief) : null;
   if (island) storm.land = island.heightAt;
   const terrain = await (place.open ? createOpenSea(material.uniforms, fog.uniforms, island) : makeTerrain(
@@ -320,6 +320,7 @@ export async function createScenery(
   return {
     controls,
     waterspout: storm?.uniforms.waterspout,
+    updateSeaVisibility: storm ? createSeaVisibility(sea.clipmap, storm.uniforms, CEILING) : null,
     saveSupports,
     traffic: port?.traffic,
     harbourOptions,
