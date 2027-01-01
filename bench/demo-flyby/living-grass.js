@@ -10,9 +10,9 @@ import {ROCK} from './ground-detail.js';
 // change: the ground travels with the camera in two small textures, and only the tiles in view are drawn.
 // reach: m. density: blades per square metre. parts: pieces of a blade. tile: m.
 const RINGS = [
-  {reach: 9, density: 230, parts: 3, tile: 3},
-  {reach: 24, density: 60, parts: 2, tile: 6},
-  {reach: 50, density: 6, parts: 1, tile: 12},
+  {reach: 9, density: 345, parts: 3, tile: 3},
+  {reach: 24, density: 90, parts: 2, tile: 6},
+  {reach: 50, density: 9, parts: 1, tile: 12},
 ];
 const WINDOWS = [
   {size: 48, cell: 0.5},
@@ -23,7 +23,7 @@ const CLUMPING = 0.45; // 0 to 1: how far the blades gather into clumps
 const CEILING = 70; // m over the ground from which no blade is seen
 const FULL_LEVEL = 6, // picture quality at which every blade stands
   LEAST = 0.45; // share of them at the lowest quality
-const PLANTS = {density: 4.5, reach: 46}; // per square metre, m
+const PLANTS = {density: 1.125, reach: 46}; // per square metre, m: a quarter of the plants there were, the blades carry the meadow
 const ROAD_GAP = 0.45; // m of bare verge
 const SHORE = 1.6; // m over the sea
 const WOODS = 16, // cover tags from here on are woodland
