@@ -54,7 +54,6 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     };
   const panel = $('landPanel');
   const controls = [...panel.querySelectorAll('input[type=checkbox]')];
-  const additions = controls.filter((input) => input.hasAttribute('data-n13'));
   const opacity = $('wakeOpacity');
   opacity.oninput = () => {
     scenery.harbourOptions.wakeOpacity.value = opacity.valueAsNumber;
@@ -83,34 +82,11 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
     };
     slider.oninput();
   }
-  const swap = $('swapLand');
-  const presets = ['t01', 'n06', 'n07', 'n08', 'blend', 'n09', 'n10', 'n11', 'n12', 'n13'];
-  function enabled(input, preset) {
-    const since = additions.includes(input)
-      ? 'n13'
-      : input.hasAttribute('data-n12')
-        ? 'n12'
-        : input.hasAttribute('data-n11')
-          ? 'n11'
-          : input.hasAttribute('data-n10')
-            ? 'n10'
-            : input.hasAttribute('data-n09')
-              ? 'n09'
-              : input.hasAttribute('data-blend')
-                ? 'blend'
-                : input.hasAttribute('data-n08')
-                  ? 'n08'
-                  : input.hasAttribute('data-n07')
-                    ? 'n07'
-                    : 'n06';
-    return presets.indexOf(preset) >= presets.indexOf(since);
-  }
   function apply() {
     for (const slider of scales) slider.disabled = !$('distanceScale').checked;
     rock.disabled = !$('slopeRock').checked;
     clarity.disabled = !$('clearWater').checked;
     opacity.disabled = !$('traffic').checked || !$('wakes').checked;
-    swap.textContent = additions.some((i) => i.checked) ? 'See N12' : 'See N13';
     for (const input of controls) {
       if (buildingOptions.includes(input.id) && detail.district[input.id] !== input.checked) {
         detail.district[input.id] = input.checked;
@@ -128,46 +104,7 @@ export function bindLandscape($, detail, scenery, inspect, reset) {
       else if (detail.uniforms[id]) detail.uniforms[id].value = checked;
       if (id in detail.cover) detail.cover[id] = checked;
     }
-    for (const preset of presets)
-      $(preset).classList.toggle(
-        'selected',
-        controls.every((input) => input.checked === enabled(input, preset)),
-      );
   }
-  for (const preset of presets)
-    $(preset).onclick = () => {
-      saved = undefined;
-      opacity.value = opacity.defaultValue;
-      opacity.oninput();
-      clarity.value = clarity.defaultValue;
-      clarity.oninput();
-      if (
-        preset === 'blend' ||
-        preset === 'n09' ||
-        preset === 'n10' ||
-        preset === 'n11' ||
-        preset === 'n12' ||
-        preset === 'n13'
-      )
-        for (const slider of [...scales, rock]) {
-          slider.value = slider.defaultValue;
-          slider.oninput();
-        }
-      for (const input of controls) input.checked = enabled(input, preset);
-      apply();
-      reset();
-    };
-  // Compare just the new effects without losing a custom selection.
-  let saved;
-  swap.onclick = () => {
-    if (!saved && controls.every((i) => !i.checked)) return $('n13').click();
-    if (additions.some((i) => i.checked)) {
-      saved = additions.map((i) => i.checked);
-      for (const i of additions) i.checked = false;
-    } else additions.forEach((input, i) => (input.checked = saved?.[i] ?? true));
-    apply();
-    reset();
-  };
   panel.onchange = ({target}) => {
     if (target.type === 'range') return;
     apply();

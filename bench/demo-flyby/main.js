@@ -425,7 +425,7 @@ async function start() {
     $('evidenceKey').hidden =
       !scenery.surveyOnly.value && inspecting !== 'quay' && inspecting !== 'canal' && !drive;
     $('legend').hidden = !scenery.surveyOnly.value;
-    $('flipSurvey').textContent = scenery.surveyOnly.value ? 'N14 interpretation' : 'Survey only';
+    $('flipSurvey').textContent = scenery.surveyOnly.value ? 'Interpretation' : 'Survey only';
   }
   $('surveySwitch').onchange = () => {
     scenery.surveyOnly.value = $('surveySwitch').checked;
@@ -552,7 +552,6 @@ async function start() {
     $('watch').hidden = !view;
     const glowView = view === 'bayGlow' || view === 'portGlow';
     $('compareGlow').hidden = !glowView;
-    $('swapLand').hidden = glowView || !landscapeViews[view];
     $('liftBar').hidden = ![
       'lanterns',
       'townLights',
@@ -755,7 +754,7 @@ async function start() {
     started = true;
     $('play').classList.toggle('pause', on);
     $('play').textContent = running ? 'Ⅱ Pause' : crash.active ? 'Resume' : 'Fly';
-    if (on && $('comparison').hidden && !crash.active && cam === chase && lift >= 0) {
+    if (on && $('showerBar').hidden && !crash.active && cam === chase && lift >= 0) {
       orbit = chase.orbit;
       lift = chase.lift;
     }
@@ -764,7 +763,7 @@ async function start() {
   function teleport(zone) {
     if (inspecting) inspect(false);
     shower.leave();
-    $('comparison').hidden = true;
+    $('showerBar').hidden = true;
     trial = null;
     rotor.reset();
     landing.reset(aircraft.craft?.id ?? 'cessna');
@@ -924,7 +923,7 @@ async function start() {
       pos.set(pad.x, pad.top + landing.height + (aircraft.vehicle.id === 'drone' ? 3 : 8), pad.z);
       sim.q.setFromAxisAngle(up, code === '01' ? 0.14 : -1.88);
       hoverStart();
-      $('comparison').hidden = false;
+      $('showerBar').hidden = false;
       shower.start();
       $('viewStrip').hidden = code !== '01';
       orbit = code === '01' ? 0.92 : 0.7;

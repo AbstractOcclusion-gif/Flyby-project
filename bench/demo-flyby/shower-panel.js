@@ -19,8 +19,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
   const strike = {value: new Vector4(0, 0, 0, 0)};
   const effects = {value: new Vector4()};
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let enhanced = true,
-    bolts,
+  let bolts,
     contacts,
     clip;
   const local = {rain: 0, gust: 0, shade: 0};
@@ -36,22 +35,17 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
     dirty = true,
     clock,
     invalidate;
-  function show(on, full = true) {
-    enhanced = full;
+  function show(on) {
     bolts?.reset();
     enabled = on;
     dirty = true;
     $('showerCheck').checked = on;
-    $('before').setAttribute('aria-pressed', String(on && !enhanced));
-    $('after').setAttribute('aria-pressed', String(on && enhanced));
     field.advance(0, on);
     invalidate();
   }
   function bind(reset) {
     invalidate = reset;
     $('showerCheck').onchange = () => show($('showerCheck').checked);
-    $('before').onclick = () => show(true, false);
-    $('after').onclick = () => show(true);
     slider.onpointerdown = (e) => {
       sliding = true;
       slider.setPointerCapture(e.pointerId);
@@ -64,7 +58,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
         };
     slider.oninput = () => {
       field.place(+slider.value);
-      show(true, enhanced);
+      show(true);
     };
   }
   function refresh() {
@@ -74,7 +68,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       strike.value.w > 0.08
         ? 'Lightning'
         : !enabled
-          ? 'C05 · Base sky'
+          ? 'Base sky'
           : local.rain > 0.7
             ? 'Downpour'
             : local.rain > 0.01
@@ -109,7 +103,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       frontAir(air.value, sky);
       bolts.update(
         field.time,
-        enabled && enhanced && $(lightningId).checked && !reduced.matches && !sliding,
+        enabled && $(lightningId).checked && !reduced.matches && !sliding,
         dt,
         camera,
         audio,
@@ -136,8 +130,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       precipitation.dispose();
     },
     toggle() {
-      if ($('comparison').hidden) show(!enabled);
-      else show(true, !enhanced);
+      show(!enabled);
     },
     start() {
       field.place(track.start);
@@ -163,15 +156,14 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
       field.advance(sliding ? 0 : dt, enabled);
       clock.value = field.time;
       field.sample(p, local);
-      const active = enabled && enhanced;
       effects.value.set(
-        active ? 1 : 0,
-        active && $('contacts').checked ? 1 : 0,
-        active && $('wet').checked ? 1 : 0,
-        active && $('livingWind').checked ? weather.scales.wind : 0,
+        enabled ? 1 : 0,
+        enabled && $('contacts').checked ? 1 : 0,
+        enabled && $('wet').checked ? 1 : 0,
+        enabled && $('livingWind').checked ? weather.scales.wind : 0,
       );
       // Never write the local sample into the preset. The base weather adapter
-      // remembers wet air for 90 s, even after pausing or switching to Before.
+      // remembers wet air for 90 s, even after pausing.
       local.wet = effects.value.z ? moisture(field.cell, field.time, p.x, p.z) : 0;
       local.showerRain = local.rain * (1 - weather.snow);
       // Over open sea one can climb out of the weather.
@@ -185,7 +177,7 @@ export function createHarbourWeather(foreground, lightningId='strikes') {
         : local.gust * weather.scales.wind;
       local.wind = weather.wind + local.gust;
       local.windHeading = weather.windHeading;
-      if ((dirty || hud) && !$('comparison').hidden) {
+      if ((dirty || hud) && !$('showerBar').hidden) {
         refresh();
         dirty = false;
       }

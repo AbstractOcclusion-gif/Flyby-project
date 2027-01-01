@@ -7,12 +7,12 @@ import {createCameraDirector, createCameraCollision, createThirdPersonRig} from 
 import {driveConsole} from './drive-console.js';
 import {bindDriver} from './drive-input.js';
 import {createDrivePhysics, suspension} from './drive-physics.js';
-import {createRoadLayer, roadBounds, housesStart, bridgeStart} from './living-road.js';
+import {createRoadLayer, housesStart, bridgeStart} from './living-road.js';
 import {corridor, drawItinerary} from './vermeille.js';
 import {showStreets, streetPlan} from './living-streets.js';
 import {openPassage} from './street-clearance.js';
 import {showRoad} from './road-finish.js';
-import {starts, approachHeight, junctionBounds} from './drive-road.js';
+import {starts, approachHeight} from './drive-road.js';
 import {createGroundLight} from './ground-light.js';
 import {sceneSolids} from './walk-solids.js';
 import {createHeadlights} from './headlights.js';
@@ -27,32 +27,25 @@ export function loadJolt() {
   return runtime;
 }
 export async function prepareCar() {
-  const living = $('livingCar').checked;
   return {
     J: await loadJolt(),
-    living,
-    suv: $('opel').checked && !$('gtChoice').hidden ? await loadOpel(living) : await loadSuv(),
+    suv: $('opel').checked && !$('gtChoice').hidden ? await loadOpel() : await loadSuv(),
   };
 }
-export function startDrive({J, suv, living, scenery, networks, scene, camera, leave, close, say, reset}) {
+export function startDrive({J, suv, scenery, networks, scene, camera, leave, close, say, reset}) {
   const lifetime = new AbortController(),
     {signal} = lifetime;
   // Away from Collioure there is no set route: every road is open, on the ground as it is.
   const open = !place.coast;
-  const layer = !open && $('livingRoad').checked ? createRoadLayer($('tour').checked) : null;
+  // Collioure has its coast road to Banyuls, with its own surface and streets.
+  const layer = open ? null : createRoadLayer(true);
   const net = layer?.network;
   const plan = net && streetPlan(net);
   const legend = $('plot').querySelector('span');
   const oldLegend = legend.textContent;
   const surface = open
     ? {height: scenery.ground, restore() {}}
-    : layer
-      ? scenery.roadSurface(
-          (original) => layer.filter(approachHeight(original)),
-          net ? corridor : roadBounds,
-          net,
-        )
-      : scenery.roadSurface(approachHeight, junctionBounds);
+    : scenery.roadSurface((original) => layer.filter(approachHeight(original)), corridor, net);
   const height = layer ? layer.surface(surface.height) : surface.height;
   let car, pavement, streets, restoreStrips;
   try {
@@ -62,7 +55,7 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       restoreStrips = openPassage(scene, net);
     }
     car = createDrivePhysics(J, suv, {
-      living,
+      living: true,
       height,
       layer,
       bed: surface.height,
@@ -154,7 +147,7 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       },
     },
     signal,
-    living,
+    true,
   );
   function center() {
     director.reset();
@@ -186,14 +179,7 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
   const click = (id, fn) => $(id).addEventListener('click', fn, {signal});
   click('roadFly', leave);
   click('recoverCar', () => recover());
-  $('tourStops').hidden = !net && !open;
-  const stops = open ? place.drives : layer ? {...starts, ...net?.starts, lane: housesStart, bridge: bridgeStart} : starts;
-  $('start-bridge').hidden = !layer;
-  $('routeNote').textContent = net
-    ? 'Follow the asphalt to Banyuls. Use 15 km/h in town. Select Return to drive back.'
-    : layer
-      ? 'Stay on the marked road. Cross the bridge after Harbour and stop at the far landing.'
-      : 'D01.1 · Stop before the bridge.';
+  const stops = open ? place.drives : {...starts, ...net.starts, lane: housesStart, bridge: bridgeStart};
   for (const id of Object.keys(stops)) click('start-' + id, () => recover(stops[id]));
   const rayTop = new T.Vector3(),
     rayBottom = new T.Vector3(),
@@ -262,11 +248,8 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       const beams = suv.animate?.(
         dt,
         day.daylight < 0.36 || $('gtLights').checked,
-        living ? (car.steering * 12) / (12 + Math.abs(vehicle.speed)) : car.steering,
-        command.handBrake ||
-          (living
-            ? command.throttle !== 0 && car.driver.data.brake > 0.07
-            : command.throttle * vehicle.speed < -0.1),
+        (car.steering * 12) / (12 + Math.abs(vehicle.speed)),
+        command.handBrake || (command.throttle !== 0 && car.driver.data.brake > 0.07),
         cabin,
         vehicle.speed,
         dash?.flash,
@@ -295,13 +278,13 @@ export function startDrive({J, suv, living, scenery, networks, scene, camera, le
       }
 
       if (layer) {
-        const finish = net ? !progress.dock && progress.s > net.length - 49 : position.x < layer.westEnd + 26;
+        const finish = !progress.dock && progress.s > net.length - 49;
         if (finish && !atFinish) say('End of route · Slow down and stop');
         atFinish = finish;
       }
       avatar.speed = Math.abs(vehicle.speed);
       avatar.train = car.driver?.data;
-      avatar.rpm = living ? Math.min(1, avatar.train.rpm / 6000) : Math.min(1, avatar.speed / 12);
+      avatar.rpm = Math.min(1, avatar.train.rpm / 6000);
       avatar.vel.copy(nose).multiplyScalar(vehicle.speed);
       model.position.copy(position);
       model.quaternion.copy(rotation);

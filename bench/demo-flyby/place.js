@@ -68,8 +68,8 @@ export const place = {
     hill: {x: -1362, z: 382, heading: Math.PI / 2, label: 'Hill road'},
     gardens: {x: 1275, z: 1289, heading: 2.29, label: 'Garden street'}, // rue du Gouverneur Général Lépine
   },
-  // Where a drive can start. Here only their names: vermeille.js places them along the coast road.
-  // Inland each is a point on a road, like a walk.
+  // Where a drive can start. Here only their names: vermeille.js places the first seven along the coast road,
+  // and the five in town are those of drive-road.js and living-road.js. Inland each is a point on a road, like a walk.
   drives: {
     departure: {label: 'Collioure'},
     port: {label: 'Port-Vendres'},
@@ -78,5 +78,10 @@ export const place = {
     paulilles: {label: 'Paulilles'},
     banyuls: {label: 'Banyuls'},
     return: {label: 'Return'},
+    coast: {label: 'Coast'},
+    junction: {label: 'Junction'},
+    lane: {label: 'Houses'},
+    bay: {label: 'Harbour'},
+    bridge: {label: 'Bridge'},
   },
 };

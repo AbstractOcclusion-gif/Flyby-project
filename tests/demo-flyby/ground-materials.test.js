@@ -46,7 +46,7 @@ test('ground map uses north-first survey coordinates and four registered surface
   groundSurfaces.dispose();
 });
 
-test('inspection height, slider values and custom toggles survive a round trip to N12', () => {
+test('inspection height, slider values and toggles reach the scenery', () => {
   const nodes = new Map();
   const scenery13 = [
     'lampPosts',
@@ -75,19 +75,6 @@ test('inspection height, slider values and custom toggles survive a round trip t
       nodes.set(id, {
         id,
         checked: true,
-        hasAttribute: (attr) =>
-          attr ===
-          (scenery13.includes(id)
-            ? 'data-n13'
-            : lighting.includes(id)
-              ? 'data-n12'
-              : added.includes(id)
-                ? 'data-n11'
-                : coast.includes(id)
-                  ? 'data-n10'
-                  : ['brightSurf', 'returnFlow', 'beachWash', 'coastDrift'].includes(id)
-                    ? 'data-n09'
-                    : 'data-blend'),
         classList: {toggle() {}},
         get valueAsNumber() {
           return Number(this.value);
@@ -141,10 +128,6 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('viewLift').value = '1000';
   $('viewLift').oninput();
   assert.equal(height(), 240);
-  $('n12').onclick();
-  assert.ok(lighting.every((id) => lightingOptions[id].value));
-  assert.ok(scenery13.every((id) => !lightingOptions[id].value));
-  $('n13').onclick();
   $('lampAir').checked = false;
   $('farScale').value = '3.5';
   $('farScale').oninput();
@@ -160,16 +143,7 @@ test('inspection height, slider values and custom toggles survive a round trip t
   $('wakeOpacity').oninput();
   $('depthClarity').value = '2.25';
   $('depthClarity').oninput();
-  $('swapLand').onclick();
-  assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
-  assert.ok(scenery13.every((id) => !lightingOptions[id].value));
-  assert.ok(lightingOptions.terrainShadows.value);
-  assert.ok(harbourOptions.wakes.value && !harbourOptions.lifeRings.value);
-  assert.equal($('swapLand').textContent, 'See N13');
-  assert.ok(!$('wakeOpacity').disabled && !$('depthClarity').disabled);
-  assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
-  assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
-  $('swapLand').onclick();
+  $('landPanel').onchange({target: $('lampAir')});
   assert.ok(!$('grainReach').disabled && uniforms.distanceScale.value);
   assert.ok(surfControls.brightSurf.value && !surfControls.returnFlow.value);
   assert.ok(seabed.clearWater.value && !seabed.bentLight.value && seabed.boats.value);
@@ -183,11 +157,9 @@ test('inspection height, slider values and custom toggles survive a round trip t
   assert.equal(uniforms.materialMap.value, false);
   assert.equal(uniforms.farScale.value, 3.5);
   assert.equal(height(), 240);
-  $('n08').onclick();
+  $('distanceScale').checked = false;
+  $('landPanel').onchange({target: $('distanceScale')});
   assert.ok($('grainReach').disabled && !uniforms.distanceScale.value);
-  $('blend').onclick();
-  assert.equal(uniforms.farScale.value, 6);
-  assert.ok(uniforms.materialMap.value);
   $('viewLift').value = '0';
   $('viewLift').oninput();
   assert.equal(height(), 2);

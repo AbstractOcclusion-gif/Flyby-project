@@ -1305,7 +1305,7 @@ body:has(#warning:not([hidden])) #msg {
   grid-column: span 2;
 }
 
-#comparison {
+#showerBar {
   left: var(--gap);
   top: calc(var(--gap) + 60px);
   display: flex;
@@ -1314,34 +1314,23 @@ body:has(#warning:not([hidden])) #msg {
   border: var(--edge);
   border-radius: 14px;
 }
-#comparison button {
+#showerBar button {
   font-size: 13px;
   min-height: 42px;
   padding: 0 11px;
   gap: 5px;
   color: #e3edf2;
 }
-#comparison small {
-  font-size: 10px;
-  color: inherit;
-  opacity: 0.86;
-}
-#comparison [aria-pressed='true'] {
+#showerBar [aria-pressed='true'] {
   color: #10273a;
   background: #8eefd9;
 }
-#comparison #before[aria-pressed='true'] {
-  background: var(--gold);
-}
-body:has(#plot:not([hidden]), #sky:not([hidden]), #opts:not([hidden])) #comparison,
-.wreck #comparison {
+body:has(#plot:not([hidden]), #sky:not([hidden]), #opts:not([hidden])) #showerBar,
+.wreck #showerBar {
   display: none;
 }
 @media (max-width: 720px) {
-  #comparison small {
-    display: none;
-  }
-  #comparison button {
+  #showerBar button {
     padding: 0 8px;
   }
 }
@@ -1349,14 +1338,9 @@ body.inspecting
   :is(.touch-controls, #leftHint, #power, #instruments, #warning, #landAction, #hover, #attitude, footer > div) {
   display: none;
 }
-#comparison {
+#showerBar {
   flex-wrap: wrap;
   width: 230px;
-}
-#comparison :is(#before, #after) {
-  flex: 1;
-  justify-content: center;
-  padding: 0 6px;
 }
 #passPanel {
   width: 100%;
@@ -1416,10 +1400,10 @@ body.inspecting
   background: #255661;
 }
 @media (max-height: 510px) {
-  #comparison {
+  #showerBar {
     top: calc(var(--gap) + 52px);
   }
-  #comparison button {
+  #showerBar button {
     min-height: 34px;
   }
   #passTime {
@@ -1432,7 +1416,7 @@ body.inspecting
   }
 }
 @media (max-width: 530px) and (orientation: portrait) {
-  body:has(#comparison:not([hidden])) :is(#warning, #msg) {
+  body:has(#showerBar:not([hidden])) :is(#warning, #msg) {
     top: calc(var(--gap) + 230px);
   }
 }
@@ -1447,8 +1431,7 @@ body.inspecting
   cursor: pointer;
   color: #abe7de;
 }
-#compareGlow,
-#swapLand {
+#compareGlow {
   background: #255966;
   white-space: nowrap;
 }
@@ -1459,9 +1442,6 @@ body.inspecting
   }
 }
 
-#landPresets {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
 
 #landPanel input[type='range'] {
   width: 100%;
@@ -1523,10 +1503,10 @@ body:has(#opts:not([hidden]), #sky:not([hidden]), #plot:not([hidden])) #liftBar 
 #roadMenu {margin-bottom:18px}
 #roadMenu .grid {margin-bottom:5px}
 #roadMenu #driveStart,#roadFly,#go {background:var(--gold);color:#082338}
-body:not(.driving) #roadHUD,body:not(.driving) #roadStops,body:not(.driving) #debugLabel,
+body:not(.driving) #roadHUD,body:not(.driving) #debugLabel,
 body.driving :is(.touch-controls,footer,#brand svg,#aircraftName,#warning,#level,#power,#attitude,#instruments,#leftHint,#motor,#hover,#takeOver,#landAction,#driveStart,#surveyStop),
 body.driving #opts > :not(:first-child,#roadMenu,#timing,#res,#audioPanel,#quality,label:has(#sound)) {display:none!important}
-body.driving #brand:before {content:'D05';color:var(--gold);font-weight:800}
+body.driving #brand:before {content:'DRIVE';color:var(--gold);font-weight:800}
 body.driving:not(.hidden) #roadHUD {display:block!important;inset:auto var(--gap) var(--gap);height:0;pointer-events:none}
 #roadHUD > *,#evidenceKey {background:var(--ink);border:var(--edge);border-radius:16px;pointer-events:auto}
 #roadHUD > * {position:absolute;bottom:0}
@@ -1558,14 +1538,11 @@ body.driving:not(.hidden) #roadHUD {display:block!important;inset:auto var(--gap
 #roadSpeed {display:inline}
 .driving #evidenceKey {left:var(--gap);transform:none}
 .driving #msg {top:32%}
-#roadStops {grid-template-columns:repeat(3,1fr)}
-body.driving #roadChoice,body:not(.driving) #routeNote {display:none!important}
-body.driving:has(#livingRoad:not(:checked)) #brand:before {content:'D01.1'}
+body:not(.driving) #routeNote {display:none!important}
 
 #tourStops {grid-template-columns:repeat(3,minmax(0,1fr))}
 #tourStops button {font-size:12px;padding:4px;justify-content:center;color:var(--gold)}
-body:not(.driving) #tourStops,body.driving #tripChoice,body:has(#livingRoad:not(:checked)) #tripChoice,#tourStops[hidden]{display:none!important}
-body.driving:has(#tour:not(:checked)):has(#livingRoad:checked) #brand:before {content:'D02'}
+body:not(.driving) #tourStops {display:none!important}
 #roadHUD #tripProgress {left:50%;transform:translateX(-50%);bottom:57px;padding:5px 12px;color:var(--gold);white-space:nowrap;font-size:12px;pointer-events:none}
 @media(max-width:640px){#roadHUD #tripProgress {bottom:192px}body:has(#wheelDebug:checked) #tripProgress{display:none}}
 /* Keep the small map unobstructed. The survey setting stays in the drive menu. */
@@ -1580,10 +1557,8 @@ body.driving:has(#plot:not([hidden])) #evidenceKey {display:none!important}
 body.driving #gtSelect,#gtChoice[hidden],#gtChoice:not(:has(#opel:checked)) #lampSelect,#roadMenu:has(#gtChoice[hidden]) #gtCredits {display:none!important}
 #gtCredits a {color:var(--gold)}
 
-body.driving #livingSelect,body:has(#livingCar:not(:checked)) #driveSetup,
 body:not(.gtCar) #wipeSelect,body:not(.livingCar) :is(#driverSwitches,#gearMode,#gearNumber,#driveRPM,#driveRev),
 body:not(.sequential) #gearKeys {display:none!important}
-body.driving:not(.livingCar):has(#tour:checked):has(#livingRoad:checked) #brand:before {content:'D04'}
 #driveSetup select {color:var(--gold);font:inherit;background:#0d2436;padding:6px;border-radius:8px;border:var(--edge)}
 #driverSwitches,#gearKeys {display:flex;gap:3px;padding:4px}
 #roadHUD #driverSwitches {left:1vw;bottom:72px;width:clamp(142px,22vw,210px)}
@@ -1631,9 +1606,9 @@ body.driving:not(.livingCar):has(#tour:checked):has(#livingRoad:checked) #brand:
 /* F01 to F03 · On foot keeps the drive's page state, its Recover and Fly bar, and shows its own stick and Jump. */
 body.driving #walkStart,body:not(.walking) #walkStops,body.walking #evidenceKey,
 body.walking #roadHUD > :not(#roadBar),body.walking :is(#gearMode,#driveCluster),
-body.walking :is(#livingSelect,#driveSetup,#gtChoice,#tripChoice,#roadChoice,#tourStops,#roadStops,#debugLabel,#routeNote) {display:none!important}
+body.walking :is(#driveSetup,#gtChoice,#tourStops,#debugLabel,#routeNote) {display:none!important}
 body.walking.driving:not(.hidden) #walkControls {display:block!important}
-body.walking #brand:before {content:'F03'!important}
+body.walking #brand:before {content:'ON FOOT'!important}
 #roadMenu #walkStart {background:var(--gold);color:#082338}
 #walkStops {grid-template-columns:repeat(4,1fr)}
 
